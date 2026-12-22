@@ -23,7 +23,7 @@ Para después del [despliegue autorizado](../DESPLEGAR.md). Empieza con una bald
 - [ ] Haz la foto de frente, sin flash ni reflejos. Encuadra una sola fila con los lomos completos y las cifras enfocadas. Si salen pequeñas, divide la balda en dos fotos. Evita incluir personas o documentos.
 - [ ] En **¿Es esto?**, compara cada fila con los libros. Revisa título, edición y números, especialmente los de lomos inclinados. Comprueba «Ya tenías» y no rellenes una secuencia por intuición. Escribe por ejemplo `1-2, 4`. Desmarca las propuestas incorrectas.
 - [ ] Revisa **Texto que no sé qué es** o usa **Añadir otra serie** para lo omitido. Si aparece un ISBN sin asociar, coteja el título y el tomo impresos antes de vincularlo. Si la foto es mala, usa **Descartar foto** y repite.
-- [ ] Indica el sitio de las series nuevas. En el alta normal, revisa el recuento y toca **Añadir**. En la guía pulsa **Revisar huecos**. Solo se guardan las filas marcadas. Las fotos pendientes no sustituyen a una colección confirmada.
+- [ ] En el alta normal, revisa el recuento y toca **Añadir**. En la guía pulsa **Revisar huecos**. Solo se guardan las filas marcadas. Las fotos pendientes no sustituyen a una colección confirmada.
 - [ ] Recarga y comprueba la ficha, los huecos en **Pendiente** y un número que tengas y otro que falte en **Tienda**. Corrige los errores tocando el tomo. Si está prestado, apúntalo como propio y registra a quién y desde cuándo. Kavita se cuenta aparte.
 
 ## 3. Copia local antes de la noche
@@ -56,7 +56,7 @@ Desde la raíz del proyecto ejecuta `.venv/bin/python -m pytest -qs tests/test_r
 
 ## Salud y decisiones pendientes
 
-Desde la estantería pulsa **Salud**. Los huecos se abren por tomo o desde la serie. **Ubicar** edita la ubicación compartida por los ejemplares en papel. Los tomos exclusivamente digitales no cuentan. **Ver préstamo** abre el tomo para comprobar la devolución. Las coincidencias de títulos, alias y algunos sufijos de edición son sugerencias. Abre ambas fichas y compara antes de editar. Nunca se fusionan automáticamente.
+En **Datos** pulsa **Ver la salud**. Los huecos se abren por tomo o desde la serie. Los tomos exclusivamente digitales no cuentan. **Ver préstamo** abre el tomo para comprobar la devolución. Las coincidencias de títulos, alias y algunos sufijos de edición son sugerencias. Abre ambas fichas y compara antes de editar. Nunca se fusionan automáticamente.
 
 El informe se calcula con el estado actual. No crea registros que haya que sincronizar. El JSON conserva series, tomos, préstamos, lecturas, Kavita y deseos. El control de deshacer es local a la base y sus copias SQLite. Importar un JSON con la guía inicia una nueva carga reversible.
 

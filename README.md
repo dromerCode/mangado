@@ -1,6 +1,6 @@
 # MangaDõ
 
-Tu colección de manga, vista por el lomo.
+Tu colección de manga en 3D: los tomos de canto y el que miras, de frente.
 
 Cada serie tiene una ilustración que cruza todos sus tomos, como en las colecciones japonesas: si te falta uno, al dibujo
 le falta un trozo. Es una herramienta personal: sin cuentas, sin red social y sin mandar nada fuera de tu máquina.
@@ -11,7 +11,7 @@ le falta un trozo. Es una herramienta personal: sin cuentas, sin red social y si
 
 [Primera balda y comprobación de la copia nocturna](docs/primer-uso.md)
 
-Con la colección vacía, **Primera balda** permite revisar una foto o un JSON, confirmar los huecos y hacer copia local. **Salud** reúne huecos, ubicaciones pendientes, préstamos de 30 días o más y posibles duplicados.
+Con la colección vacía, **Primera balda** permite revisar una foto o un JSON, confirmar los huecos y hacer copia local. **Datos → Salud** reúne huecos, préstamos de 30 días o más y posibles duplicados.
 
 ## Arrancar
 
@@ -29,9 +29,10 @@ inventados. Se quitan con un botón en la portada y nunca se mezclan con lo tuyo
 | Variable | Por defecto | |
 |---|---|---|
 | `MANGADO_PORT`, `MANGADO_HOST` | `9480`, `127.0.0.1` | No tiene contraseña: no la saques de localhost sin algo delante |
-| `MANGADO_DATA` | `data/` | Base de datos (`mangado.db`) y fotos sin confirmar |
+| `MANGADO_DATA` | `data/` | Base de datos (`mangado.db`), portadas y fotos sin confirmar |
 | `MANGADO_DEMO` | `1` | `0` para empezar vacío |
 | `MANGADO_RECOGNIZER` | `local` | `local`, `codigos`, `manual` o `modulo:Clase` |
+| `MANGADO_PORTADAS` | `1` | `0` para no pedir nada a MangaDex; `modulo:Clase` para otra fuente |
 | `MANGADO_COPIAS` | `14` | Días distintos con cambios y, aparte, copias previas a operaciones |
 | `MANGADO_ALLOWED_HOSTS` | vacío | Nombres adicionales admitidos, separados por comas, sin esquema ni puerto |
 
@@ -56,6 +57,15 @@ copia con hora y motivo. Para recuperar, para la app, ejecuta `./restaurar.sh` p
 `./restaurar.sh NOMBRE` con el nombre exacto de la copia. Arranca y revisa la colección.
 Las copias locales comparten disco con la base. Comprueba también la copia nocturna externa tras desplegar.
 
+
+## Portadas
+
+Al apuntar una serie, el servidor busca sus portadas en [MangaDex](https://mangadex.org) y las guarda en
+`MANGADO_DATA/portadas/`. A MangaDex solo le llegan títulos y alias, nunca qué tomos tienes. Solo se ponen solas si coinciden el título y el autor; si hay duda, se queda el lomo dibujado.
+En **Editar → Elegir portadas** puedes corregirla o dejarla sin portadas. En cada tomo, **Poner mi foto** manda sobre
+la de MangaDex. Cada serie usa un solo idioma: español si están todos los que tienes, y si no el original.
+La carpeta no entra en el JSON ni en las copias SQLite. Las de MangaDex se vuelven a bajar solas; tus fotos no:
+dependen de que la carpeta de datos entre en la copia nocturna.
 
 ## Kavita simulada · biblioteca digital
 
@@ -112,8 +122,8 @@ De momento solo se utilizan los datos apuntados. Falta probar la cámara de su m
 
 ## Sigue leyendo
 
-Toca un lomo en la estantería o la serie para marcar ○ Sin leer, ▶ Leyendo o ✓ Leído.
-Pulsa el título para abrir la serie. **Sigue leyendo** reúne los tomos pendientes de cada serie empezada.
+Abre una serie, trae un tomo al centro y tócalo para marcar ○ Sin leer, ▶ Leyendo o ✓ Leído.
+**Leyendo**, arriba en la estantería, reúne los tomos pendientes de cada serie empezada.
 En **Datos** puedes consultar leídos, tomos en curso y ritmo de los últimos 30 días.
 [Cómo funciona la lectura, fechas y compatibilidad](docs/lectura.md).
 
@@ -136,7 +146,7 @@ SQLite y en la última vista sin conexión. Tras devolver el tomo pueden seguir 
 ## Qué es real y qué no
 
 **Funciona**
-- Alta a mano (`1-12, 14`), huecos, próximos tomos, avisos dentro de la app, deseos, ubicación, estadísticas y exportación e importación JSON.
+- Alta a mano (`1-12, 14`), huecos, próximos tomos, avisos dentro de la app, deseos, portadas, estadísticas y exportación e importación JSON.
 - Modo tienda: eliges serie y número, o escribes `chainsaw 12`. Busca en el propio móvil.
 - Alta por foto: lee títulos y números de los lomos (RapidOCR) y códigos de barras (zxing-cpp) en local, propone, tú corriges
   y confirmas. Nada entra sin confirmar. El alta normal retira la foto al confirmar. La guía de primera balda la conserva para deshacer.
@@ -162,17 +172,20 @@ FastAPI + SQLite y JavaScript sin framework ni compilación.
 ```
 app/core.py          reglas: rangos, huecos, próximos, avisos, estadísticas (puro)
 app/match.py         de texto leído a propuestas «serie + tomos» (puro)
+app/covers.py        portadas: buscarlas en MangaDex, guardarlas y poner la tuya
 app/recognizers.py   quién mira la foto: zxing, RapidOCR, o el tuyo
 app/store.py         SQLite y datos de ejemplo; lo borrado se marca, para poder deshacer
 app/main.py          API y estáticos
-web/js/spine.js      el dibujo de los lomos (SVG generado, sin portadas de nadie)
+web/js/books.js      qué libros hay y dónde va cada uno (puro)
+web/js/stage.js      el carrusel 3D: ratón, dedo, rueda y teclado
+web/js/spine.js      el dibujo de los que no tienen portada (SVG generado)
 web/js/isbn.js       lectura local de barras y consulta de ISBN
 web/js/search.js     búsqueda y veredicto del modo tienda (puro)
 web/js/views.js, sheets.js, app.js   pantallas, hojas y acciones
 web/sw.js            última copia para abrirla sin cobertura (solo en localhost o HTTPS)
 ```
 
-Regla de color en toda la app: **tinta** es que lo tienes, **rosa** que te falta, **línea discontinua** que aún no ha salido.
+Regla de color en toda la app: **tinta** es que lo tienes, **rosa** que te falta, **discontinua gris** que aún no ha salido.
 
 ### Enchufar otro reconocedor
 
@@ -189,7 +202,7 @@ class MiVision:
 `MANGADO_RECOGNIZER=mi_modulo:MiVision ./arrancar.sh`. La propuesta, la corrección y la confirmación no cambian.
 
 ## Tests
-[Mediciones con 6.000 tomos](docs/rendimiento.md) · [Pruebas pendientes en el móvil](docs/prueba-real.md)
+[Mediciones con 7.000 tomos](docs/rendimiento.md) · [Pruebas pendientes en el móvil](docs/prueba-real.md)
 
 ```bash
 uv run pytest                        # núcleo, API y lector real (el banco de fotos puede tardar varios minutos)

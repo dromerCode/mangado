@@ -1,14 +1,14 @@
 # Lectura en MangaDõ
 
-Toca el lomo en la estantería o en la serie y pulsa **○ Sin leer**, **▶ Leyendo** o **✓ Leído**. El botón subrayado indica el estado actual. La fecha de fin es opcional. Para registrar una lectura antigua, cambia o vacía la fecha antes de pulsar **Leído**. También puedes volver a abrir el tomo y corregirla. Al volver a Leyendo o Sin leer se quita la fecha.
+Abre la serie, trae el tomo al centro, tócalo y pulsa **○ Sin leer**, **▶ Leyendo** o **✓ Leído**. El botón subrayado indica el estado actual. La fecha de fin es opcional. Para registrar una lectura antigua, cambia o vacía la fecha antes de pulsar **Leído**. También puedes volver a abrir el tomo y corregirla. Al volver a Leyendo o Sin leer se quita la fecha.
 
-El título bajo los lomos abre la serie. Con teclado en la estantería usa Tab para cambiar de serie, flechas izquierda y derecha para cambiar de tomo, Inicio y Fin para ir a los extremos, Intro para abrir y Escape para cerrar.
+Con teclado, las flechas izquierda y derecha cambian de libro en la estantería y en la serie, Inicio y Fin van a los extremos e Intro abre el del centro. La marca de lectura sale en el lomo y en el texto de debajo.
 
 La tinta, el hueco y el borde discontinuo siguen indicando propiedad y disponibilidad. Un tomo de Kavita se marca desde la ficha de la serie aunque falte en papel. Si está en ambos formatos solo cuenta una vez. No se escribe en Kavita. Los préstamos y las compras no cambian el progreso.
 
 ## Sigue leyendo
 
-Desde la estantería, la serie o Datos, abre **Sigue leyendo**. Una serie empieza cuando marcas algún tomo Leyendo o Leído. Aparece primero el tomo en curso de menor número. Si no hay ninguno en curso, aparece el primer número conocido que no hayas terminado, incluidos los huecos y los próximos lanzamientos. Si todos están leídos, se omite la serie hasta que haya otro tomo conocido.
+En la estantería pulsa **Leyendo**, o en Datos **Sigue leyendo**. Una serie empieza cuando marcas algún tomo Leyendo o Leído. Aparece primero el tomo en curso de menor número. Si no hay ninguno en curso, aparece el primer número conocido que no hayas terminado, incluidos los huecos y los próximos lanzamientos. Si todos están leídos, se omite la serie hasta que haya otro tomo conocido.
 
 Las cifras de lectura cuentan los tomos de las series activas. El ritmo cuenta los terminados en los últimos 30 días naturales, incluido hoy según la fecha de la colección. Se muestra si hay fechas de fin. Los leídos sin fecha se cuentan aparte y no se usa la fecha de compra. Sin conexión se consulta la última copia y se bloquean los cambios.
 

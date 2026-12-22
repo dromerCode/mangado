@@ -4,4 +4,4 @@
 - [ ] Con TalkBack o VoiceOver recorre una serie, un hueco y un resultado de Tienda. Comprueba que se entiende qué tomo tienes, dónde vuelve el foco al cerrar la ficha y si se lee bien con letra grande, al sol y en modo noche.
 - [ ] Cuenta los tomos de una balda antes de fotografiarla. Repite con luz difusa y con reflejos sobre fundas oscuras. Apunta por separado omisiones, títulos confundidos y números atribuidos al lomo vecino. Corrige antes de confirmar.
 - [ ] Escanea un ISBN impreso conocido y otro sin asociar. Comprueba enfoque, permisos y lectura sin cobertura.
-- [ ] Con tu colección cargada, cambia de página y busca una serie del final. Comprueba si hay tirones al escribir, desplazarte y volver desde otra aplicación.
+- [ ] Con tu colección cargada, recorre el estante hasta el final y busca una serie del final. Comprueba si hay tirones al escribir, desplazarte y volver desde otra aplicación.

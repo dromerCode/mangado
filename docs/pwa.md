@@ -10,7 +10,7 @@
 - [ ] Recupera la red y Tailscale. Comprueba que desaparece el aviso, que la consulta sigue abierta y el tomo sigue pendiente. Si hace falta pulsa **Reconectar**. Registra una compra solo si procede. Repite el arranque en modo avión y verifica que ves el último estado cargado.
 - [ ] Repite con wifi pero sin acceso al servidor. Puede tardar unos segundos en mostrar el aviso. Si la red se corta justo al enviar un cambio, comprueba el estado al reconectar antes de repetirlo.
 
-La copia del navegador puede quedar desactualizada y contiene información privada, incluidos préstamos. Usa solo dispositivos de confianza. Borrar los datos del sitio o liberar espacio puede eliminarla. No sustituye a las copias SQLite. Las fotos y las exportaciones no se guardan en la caché de la PWA.
+La copia del navegador puede quedar desactualizada y contiene información privada, incluidos préstamos. Usa solo dispositivos de confianza. Borrar los datos del sitio o liberar espacio puede eliminarla. No sustituye a las copias SQLite. Las portadas vistas se guardan (hasta 1500). Las fotos de baldas y las exportaciones no.
 
 ## Prueba local y mantenimiento
 

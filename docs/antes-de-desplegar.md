@@ -10,7 +10,7 @@ Revisión de seguridad y robustez del 22/12/2026. No se ha desplegado nada ni se
 
 ## Qué guarda el móvil
 
-La caché de la PWA contiene la interfaz, el catálogo y la última respuesta de `/api/estado`: colección, precios, ubicaciones, lecturas, deseos y préstamos con nombre. No guarda fotos, exportaciones ni la respuesta de `/api/avisos`. Sigue ahí aunque quites el móvil de Tailscale. Si pierdes o regalas un dispositivo, hay que borrar en él los datos del sitio.
+La caché de la PWA contiene la interfaz, el catálogo y la última respuesta de `/api/estado`: colección, precios, lecturas, deseos y préstamos con nombre. También las últimas 1500 portadas vistas, incluidas tus fotos de portada. No guarda fotos de baldas, exportaciones ni la respuesta de `/api/avisos`. Sigue ahí aunque quites el móvil de Tailscale. Si pierdes o regalas un dispositivo, hay que borrar en él los datos del sitio.
 
 ## Fotos
 
