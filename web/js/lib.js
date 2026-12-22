@@ -7,20 +7,38 @@ const show = (v) => v == null || v === false || v === true ? "" : v instanceof R
 /** Todo lo que se interpola se escapa, salvo otro html`…`. */
 export const html = (parts, ...values) => new Raw(parts.reduce((out, part, i) => out + show(values[i - 1]) + part));
 
+export const blocked = "Sin conexión. No se ha guardado nada. Vuelve a intentarlo al reconectar.";
+export function readOnly() {
+  return !navigator.onLine || !document.getElementById("offline").hidden;
+}
+
 export async function api(method, path, body) {
+  if (method !== "GET" && readOnly()) throw new Error(blocked);
   const options = { method };
   if (body instanceof FormData) options.body = body;
   else if (body !== undefined) { options.body = JSON.stringify(body); options.headers = { "Content-Type": "application/json" }; }
   let response;
   try { response = await fetch(`/api/${path}`, options); }
-  catch { throw new Error("Sin conexión con MangaDõ. No se ha guardado"); }
+  catch {
+    document.getElementById("offline").hidden = false;
+    throw new Error("No se pudo confirmar la operación. Comprueba los datos al reconectar.");
+  }
   const data = await response.json().catch(() => null);
+  if (response.ok && path === "estado") {
+    document.getElementById("offline").hidden = navigator.onLine && !response.headers.has("X-Mangado-Offline");
+  }
   if (response.ok) return data;
   throw new Error(typeof data?.detail === "string" ? data.detail : "Hay algún dato que no cuadra");
 }
 
 let timer;
 export function toast(message, undo) {
+  const alert = document.querySelector("dialog[open] #sheet-error");
+  if (alert && !undo) {
+    alert.textContent = message;
+    alert.scrollIntoView({ block: "nearest" });
+    return;
+  }
   const box = document.getElementById("toast");
   box.innerHTML = html`<span>${message}</span>${undo && html`<button type="button">Deshacer</button>`}`;
   box.classList.add("on");

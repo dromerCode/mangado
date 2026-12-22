@@ -81,3 +81,12 @@ def test_codigos():
 def test_un_modelo_de_vision_puede_proponer_series_fuera_del_catalogo():
     got = build_proposals(Reading(guesses=[Guess("Rarísima", 3, 0.8, (0, 0, 1, 1))]), [], CATALOG)["proposals"][0]
     assert (got["title"], got["numbers"], got["series_id"]) == ("Rarísima", [3], None)
+
+
+def test_cifra_dudosa_no_hereda_confianza_del_titulo():
+    lines = lomo(.1, "Akira", 3)
+    lines[1].confidence = .64
+    group = build_proposals(Reading(lines=lines), [], CATALOG)["proposals"][0]
+    assert group["evidence"][0]["confidence"] == .64
+    assert group["numbers"] == [3]
+    assert lines[0].confidence == .95

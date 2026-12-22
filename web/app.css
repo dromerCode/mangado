@@ -11,20 +11,20 @@
 
 :root {
   color-scheme: light;
-  --paper: #F0EDF7; --card: #FBFAFE; --ink: #1D1533; --soft: #655C80; --line: #D6CFE6;
+  --paper: #F0EDF7; --card: #FBFAFE; --ink: #1D1533; --soft: #584E71; --control: #766B89; --line: #D6CFE6;
   --board: #C9C0DD; --board-lit: #E3DDF0; --obi: #FF5C86; --on-obi: #1D1533; --hole: #E1DBEE;
   --ui: "Zen Maru Gothic", system-ui, sans-serif; --title: "Kaisei Decol", Georgia, serif; --loud: "Dela Gothic One", Impact, sans-serif;
   --gutter: 20px; --ease: cubic-bezier(.2, .8, .2, 1);
 }
 :root[data-theme="noche"] {
   color-scheme: dark;
-  --paper: #150F26; --card: #1F1738; --ink: #F1ECFB; --soft: #A79DC6; --line: #382D59;
+  --paper: #150F26; --card: #1F1738; --ink: #F1ECFB; --soft: #C0B6DE; --control: #988CAF; --line: #382D59;
   --board: #3B2F5E; --board-lit: #52447D; --obi: #FF6A90; --on-obi: #1D1533; --hole: #0E0919;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="claro"]) {
     color-scheme: dark;
-    --paper: #150F26; --card: #1F1738; --ink: #F1ECFB; --soft: #A79DC6; --line: #382D59;
+    --paper: #150F26; --card: #1F1738; --ink: #F1ECFB; --soft: #C0B6DE; --control: #988CAF; --line: #382D59;
     --board: #3B2F5E; --board-lit: #52447D; --obi: #FF6A90; --on-obi: #1D1533; --hole: #0E0919;
   }
 }
@@ -237,3 +237,53 @@ legend { font-weight: 700; margin-bottom: 10px }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::view-transition-group(*) { animation-duration: .01ms !important; transition-duration: .01ms !important; animation-iteration-count: 1 !important } }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s }
+
+.shop-tools { display: flex; gap: 8px; margin: 12px 0 6px }
+.shop-tools .btn { padding-inline: 12px; cursor: pointer }
+.shop-tools label { flex: 1 }
+.shop-tools label:focus-within { outline: 3px solid var(--ink) }
+.shop .answer, .shop .pick { overflow-wrap: anywhere }
+@media (max-width: 700px) {
+  .shop-tools { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 3; background: var(--paper); padding: 8px 0 }
+  .shop .pick, .shop .grid button, .shop .answer button { scroll-margin-bottom: 150px }
+}
+@media (min-width: 701px) {
+  .shop { display: flex; flex-direction: column }
+  .shop #found { order: 1 }
+}
+
+#offline { position: sticky; top: 0; z-index: 8; background: var(--ink); color: var(--paper); text-align: center; padding: max(8px, env(safe-area-inset-top)) 12px 8px; font-size: 15px }
+#offline .link { color: inherit; margin-left: 6px; min-height: 36px }
+body:has(#offline:not([hidden])) dialog .head::after { content: "Solo lectura"; font-weight: 700 }
+#install[hidden] { display: none }
+#install { margin: 12px auto; display: flex }
+
+/* Foco de dos colores sobre papel, ilustraciones y modo noche. */
+html { scroll-padding-block: 90px 170px }
+.skip:not(:focus) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+.skip:focus { position: fixed; top: 10px; left: 10px; z-index: 30; background: var(--card); padding: 12px }
+input:not([type=checkbox], [type=file]), select { border-color: var(--control) }
+input::placeholder, .prop.off > div { opacity: 1 }
+.hero .lead { color: var(--ink) }
+.hero { background: linear-gradient(color-mix(in srgb, var(--bg) 15%, var(--paper)), var(--paper)) }
+.spine.tienes .t { background-color: var(--bg); -webkit-text-stroke: 0 }
+.spine.viene { background: var(--paper) }
+.shelf .run .spine { cursor: pointer }
+.pager { margin-top: 20px; justify-content: center }
+#toast:not(.on) { visibility: hidden }
+#toast:focus-within { visibility: visible; opacity: 1 }
+:focus-visible:not(main), label.btn:has(:focus-visible), .swatches :focus-visible + i {
+  outline: 3px solid #111; outline-offset: 2px; box-shadow: 0 0 0 6px white; z-index: 3;
+}
+main:focus-visible { outline: 3px solid var(--ink); outline-offset: -4px }
+.spine:focus-visible { z-index: 3 }
+.shop .grid .falta { border: 2px dashed currentColor }
+.spine.falta .n { text-decoration: underline dashed }
+@media (forced-colors: active) { :focus-visible { outline-color: Highlight !important } }
+
+.read-key { margin: 12px 0 }
+.read-controls { margin: 12px 0 18px; padding: 10px; border: 1px solid var(--control); border-radius: 8px }
+.read-controls .btn { padding-inline: 9px }
+.read-controls [aria-pressed=true] { background: var(--ink); color: var(--paper); text-decoration: underline }
+.progress-mark { position: absolute; z-index: 1; bottom: 26px; left: 0; width: 100%; background: var(--paper); color: var(--ink); font: bold 13px/18px system-ui; text-align: center }
+.spine:has(.progress-mark) .t { max-height: calc(var(--h) - 54px) }

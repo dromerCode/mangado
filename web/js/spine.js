@@ -3,10 +3,10 @@
 
 // [fondo, motivo, detalle, tinta]
 export const COLORS = [
-  ["#D8352A", "#F4E9DC", "#1D1533", "#FFF8EF"], ["#F2B21B", "#1D1533", "#E2502F", "#1D1533"], ["#5A2BD0", "#FF7FA8", "#C9F0E4", "#FFFFFF"],
+  ["#BC2C24", "#F4E9DC", "#1D1533", "#FFF8EF"], ["#F2B21B", "#1D1533", "#E2502F", "#1D1533"], ["#5A2BD0", "#FF7FA8", "#C9F0E4", "#FFFFFF"],
   ["#8FD0E8", "#FFFFFF", "#F06A4B", "#14304A"], ["#1F5B4C", "#A9CDA6", "#F0D98A", "#F5F2DC"], ["#2C3E8F", "#93B2F2", "#F6D9A8", "#FFFFFF"],
   ["#F5F1EA", "#E0567B", "#1D1533", "#1D1533"], ["#BFD9CF", "#F7F4EA", "#3F7A74", "#17403F"], ["#26304A", "#C96F3D", "#E9DCC3", "#F3EAD9"],
-  ["#F29CB7", "#C7274F", "#FFF1F4", "#5B0F28"], ["#1D1533", "#8E7BFF", "#FF4F7B", "#FFFFFF"], ["#E8642C", "#FFD9A0", "#7A1E12", "#FFFFFF"],
+  ["#F29CB7", "#C7274F", "#FFF1F4", "#5B0F28"], ["#1D1533", "#8E7BFF", "#FF4F7B", "#FFFFFF"], ["#B43C13", "#FFD9A0", "#7A1E12", "#FFFFFF"],
 ];
 export const FONTS = ["Dela Gothic One", "Shippori Mincho B1", "Zen Maru Gothic", "Kaisei Decol", "Potta One", "Yusei Magic"];
 /** Ancho medio de una letra, en em: para que el título quepa entero en el lomo. */

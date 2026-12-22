@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from .storage_paths import database, directory, private_file
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS series (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '[]', author TEXT NOT NULL DEFAULT '',
@@ -19,6 +21,22 @@ CREATE TABLE IF NOT EXISTS volumes (
   series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE, number INTEGER NOT NULL,
   owned INTEGER NOT NULL DEFAULT 0, isbn TEXT UNIQUE, price REAL, acquired_on TEXT, release_date TEXT,
   dismissed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (series_id, number)
+);
+CREATE TABLE IF NOT EXISTS reading (
+  series_id INTEGER NOT NULL, number INTEGER NOT NULL,
+  progress TEXT NOT NULL CHECK (progress IN ('leyendo','leido')),
+  finished_on TEXT CHECK (finished_on IS NULL OR progress='leido'),
+  PRIMARY KEY (series_id, number),
+  FOREIGN KEY (series_id, number) REFERENCES volumes(series_id, number) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS kavita (
+  series_id INTEGER PRIMARY KEY REFERENCES series(id) ON DELETE CASCADE,
+  source_id INTEGER NOT NULL, numbers TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS loans (
+  series_id INTEGER NOT NULL, number INTEGER NOT NULL, borrower TEXT NOT NULL, lent_on TEXT NOT NULL,
+  PRIMARY KEY (series_id, number),
+  FOREIGN KEY (series_id, number) REFERENCES volumes(series_id, number) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS wishes (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, series_id INTEGER REFERENCES series(id) ON DELETE SET NULL, number INTEGER,
@@ -36,18 +54,38 @@ def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+class ActiveLoan(Exception):
+    pass
+
+
 class Store:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
         self.photos = self.folder / "fotos"
-        self.photos.mkdir(parents=True, exist_ok=True)
+        directory(self.folder, create=True)
+        if self.folder.stat().st_mode & 0o077:
+            raise OSError("Usa una carpeta de datos privada con permisos 0700")
+        directory(self.photos, create=True)
+        directory(self.folder / "copias")
+        for folder in (self.photos, self.folder / "copias"):
+            if folder.exists():
+                if folder.stat().st_mode & 0o077:
+                    folder.chmod(0o700)
+                for path in folder.glob("*.jpg" if folder == self.photos else "*.db"):
+                    private_file(path)
         self.path = self.folder / "mangado.db"
+        database(self.path)
+        if not (self.path.exists() and self.path.stat().st_size) and any((self.folder / "copias").glob("mangado-*.db")):
+            # Seguir crearía una colección vacía encima de una que se ha perdido
+            raise SystemExit(f"Falta {self.path}, pero hay copias. Mira cuáles con ./restaurar.sh")
+        private_file(self.path, create=True)
         with self.open() as db:
             db.executescript(SCHEMA)
 
     @contextmanager
     def open(self):
         """Una transacción por petición: o entra todo o no entra nada."""
+        database(self.path)
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
@@ -59,13 +97,21 @@ class Store:
 
 
 def collection(db) -> list[dict]:
+    digital = {sid: {"id": source, "numbers": json.loads(nums)}
+               for sid, source, nums in db.execute("SELECT * FROM kavita")}
     volumes: dict[int, list] = {}
-    for row in db.execute("SELECT * FROM volumes ORDER BY number"):
+    for row in db.execute(
+        "SELECT v.*, borrower, lent_on, COALESCE(progress, 'sin_leer') AS progress, finished_on "
+        "FROM volumes v LEFT JOIN loans USING(series_id, number) "
+        "LEFT JOIN reading USING(series_id, number) ORDER BY number"
+    ):
         volumes.setdefault(row["series_id"], []).append(dict(row))
     out = []
     for row in db.execute("SELECT * FROM series WHERE deleted_at IS NULL ORDER BY title COLLATE NOCASE"):
         item = dict(row)
         item["alt"], item["look"] = json.loads(item["alt"]), json.loads(item["look"])
+        if row["id"] in digital:
+            item["kavita"] = digital[row["id"]]
         item["volumes"] = volumes.get(row["id"], [])
         out.append(item)
     return out
@@ -85,6 +131,8 @@ def set_owned(db, series_id: int, numbers, owned: bool, acquired_on: str | None 
                 (series_id, n, acquired_on))
             db.execute("UPDATE wishes SET deleted_at=? WHERE series_id=? AND number=? AND deleted_at IS NULL", (now(), series_id, n))
         else:
+            if db.execute("SELECT 1 FROM loans WHERE series_id=? AND number=?", (series_id, n)).fetchone():
+                raise ActiveLoan()
             db.execute("UPDATE volumes SET owned=0 WHERE series_id=? AND number=?", (series_id, n))
 
 
@@ -95,6 +143,11 @@ def add_series(db, title: str, *, author="", publisher="", location="", publishe
         "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (title, json.dumps(list(alt), ensure_ascii=False), author, publisher, location, published, status, int(follow),
          json.dumps(look or {}), int(demo), now())).lastrowid
+
+
+def clear_demo(db) -> None:
+    for table in ("series", "wishes"):
+        db.execute(f"UPDATE {table} SET deleted_at=? WHERE demo=1 AND deleted_at IS NULL", (now(),))
 
 
 # Datos inventados para enseñar la app. Los tomos publicados, fechas, precios y editoriales NO son datos reales.

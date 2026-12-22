@@ -1,4 +1,5 @@
 // Hojas que suben desde abajo: un tomo, editar serie, un deseo.
+import { labels, marks } from "./reading.js";
 import { html, longDay, raw } from "./lib.js";
 import { ICONS, field } from "./parts.js";
 import { COLORS, FONTS, MOTIFS, artwork, lookOf } from "./spine.js";
@@ -8,25 +9,43 @@ export const close = () => sheet.open && sheet.close();
 sheet.addEventListener("click", (e) => { if (e.target === sheet) close(); });
 
 function open(title, body) {
-  sheet.innerHTML = html`<div class="head"><h2 id="sheet-title">${title}</h2><button type="button" class="x" data-do="close" aria-label="Cerrar">${ICONS.close}</button></div>${body}`;
+  sheet.innerHTML = html`<div class="head"><h2 id="sheet-title">${title}</h2><button type="button" class="x" data-do="close" aria-label="Cerrar">${ICONS.close}</button></div><p role="alert" id="sheet-error"></p>${body}`;
   sheet.setAttribute("aria-labelledby", "sheet-title");
   if (!sheet.open) sheet.showModal();
 }
 const checked = (on) => raw(on ? "checked" : "");
 
-export function volume(s, n, announce = false) {
+export function volume(s, n, announce = false, today) {
   const v = s.volumes.find((x) => x.number === n) || {}, ids = html`data-series="${s.id}" data-n="${n}"`;
   if (announce) return open(`Próximo tomo de ${s.title}`, html`<form data-submit="announce" data-series="${s.id}"><div class="pair">
     ${field("Tomo", html`<input name="n" type="number" inputmode="numeric" min="0" max="999" required value="${n}">`)}${field("Sale el", html`<input name="release_date" type="date" required>`)}</div>
     <button class="btn main">Apuntar</button></form>`);
-  if (v.owned) return open(`${s.title} ${n}`, html`<p class="soft">Lo tienes${v.acquired_on && ` desde el ${longDay(v.acquired_on)}`}.</p>
+  const available = v.owned || s.kavita?.numbers.includes(n);
+  const progress = v.progress || "sin_leer";
+  const reading = available || progress !== "sin_leer" ? html`
+    <fieldset class="read-controls"><legend>Lectura${!v.owned && available && " · Kavita"}</legend>
+      <div class="row">${Object.keys(labels).map(key => html`
+        <button type="button" class="btn" data-do="read" ${ids} data-progress="${key}"
+          aria-pressed="${String(progress === key)}" ${raw(!available && key !== "sin_leer" ? "disabled" : "")}>
+          <span aria-hidden="true">${marks[key]}</span>${labels[key]}</button>`)}</div>
+      ${available && field("Fin de lectura · opcional, se guarda al pulsar Leído", html`<input type="date" name="finished_on" max="${today}" value="${progress === "leido" ? v.finished_on || "" : today}">`)}
+    </fieldset>` : "";
+  if (v.owned) return open(`${s.title} ${n}`, html`${reading}<p class="soft">Lo tienes${v.acquired_on && ` desde el ${longDay(v.acquired_on)}`}.</p>
+    ${v.borrower ? html`<p style="overflow-wrap:anywhere">Prestado a ${v.borrower} desde el ${longDay(v.lent_on)}</p>
+      <button class="btn pink" data-do="return" ${ids}>Devuelto</button>` : html`
+      <form data-submit="lend" ${ids}>
+        ${field("Prestar a", html`<input name="borrower" maxlength="100" required placeholder="Nombre o apodo">`)}
+        ${field("Fecha del préstamo", html`<input type="date" name="lent_on" value="${today}" max="${today}" required>`)}
+        <button class="btn pink">Prestar</button></form>`}
     <form data-submit="volume" ${ids}><div class="pair">${field("Lo que costó", html`<input name="price" inputmode="decimal" value="${v.price ?? ""}" placeholder="9,50">`)}
     ${field("Desde cuándo", html`<input name="acquired_on" type="date" value="${v.acquired_on || ""}">`)}</div>
     ${field("Código de barras (ISBN)", html`<input name="isbn" inputmode="numeric" value="${v.isbn || ""}" placeholder="978…" autocomplete="off">`)}
-    <div class="row"><button class="btn main">Guardar</button><button type="button" class="btn" data-do="disown" ${ids}>Ya no lo tengo</button></div></form>`);
-  open(`${s.title} ${n}`, html`<p class="soft">${s.summary.upcoming.includes(n) ? `Sale el ${longDay(v.release_date)}.` : "Te falta."}</p>
+    <div class="row"><button class="btn main">Guardar</button>${!v.borrower && html`<button type="button" class="btn" data-do="disown" ${ids}>Ya no lo tengo</button>`}</div></form>`);
+  open(`${s.title} ${n}`, html`${reading}<p class="soft">${s.summary.upcoming.includes(n) ? `Sale el ${longDay(v.release_date)}.` : "Te falta."}</p>
     <div class="row" style="margin-top:14px"><button class="btn pink" data-do="own" ${ids}>Ya lo tengo</button><button class="btn" data-do="wish-new" ${ids}>A deseos</button></div>
-    <form data-submit="volume" ${ids}>${field("Fecha de salida", html`<input name="release_date" type="date" value="${v.release_date || ""}">`)}<div><button class="btn">Guardar fecha</button></div></form>`);
+    <form data-submit="volume" ${ids}>${field("Fecha de salida", html`<input name="release_date" type="date" value="${v.release_date || ""}">`)}
+      ${field("Código de barras (ISBN)", html`<input name="isbn" inputmode="numeric" value="${v.isbn || ""}" placeholder="978…" autocomplete="off">`)}
+      <div><button class="btn">Guardar fecha e ISBN</button></div></form>`);
 }
 
 export function edit(s, places) {

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Arranca MangaDõ. Por defecto solo escucha en este equipo (127.0.0.1).
 #   ./arrancar.sh          MANGADO_PORT=9500 ./arrancar.sh
+# Ajustes fijos: mangado.env (copia mangado.env.ejemplo).
 set -euo pipefail
-cd "$(dirname "$0")"
-export PATH="$HOME/.local/bin:/DATA/claude-home/.local/bin:$PATH"
-command -v uv >/dev/null || { echo "Falta uv: https://docs.astral.sh/uv/"; exit 1; }
+. "$(dirname "$0")/entorno.sh"
 HOST="${MANGADO_HOST:-127.0.0.1}"
 PORT="${MANGADO_PORT:-9480}"
-uv sync --quiet --no-dev --inexact
 echo "MangaDõ → http://$HOST:$PORT"
-exec .venv/bin/python -m uvicorn app.main:from_env --factory --host "$HOST" --port "$PORT" --no-access-log
+echo "Datos   → ${MANGADO_DATA:-$PWD/data}"
+[ -n "${MANGADO_DATA:-}" ] || echo "          (carpeta de pruebas, sin copia nocturna; para los de verdad mira «Pasar a datos reales» en README.md)"
+exec .venv/bin/python -m uvicorn app.main:from_env --factory --host "$HOST" --port "$PORT" --no-access-log --no-server-header

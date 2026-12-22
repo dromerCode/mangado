@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from rapidfuzz import fuzz
 
@@ -147,6 +147,9 @@ def _spines(lines: list[Line], catalog: list[dict]):
     for _, i, j in pairs:
         if hits[i][2] is None and j not in used:
             hits[i][2] = only_number(digits[j].text)
+            # Una cifra dudosa no hereda la confianza de un título nítido.
+            title = hits[i][0]
+            hits[i][0] = replace(title, confidence=min(title.confidence, digits[j].confidence))
             used.add(j)
     return hits, rest
 

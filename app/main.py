@@ -1,27 +1,36 @@
 """La API y los estáticos. Todo lo que se decide está en core.py y match.py; aquí solo se conecta."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
 import re
 import secrets
+import sqlite3
+import threading
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi import Body as Payload, FastAPI, HTTPException, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import core, recognizers, store as st
+from . import core, kavita, recognizers, store as st, transfer
+from .backups import KEEP, BackupError, Backups
+from .guard import Guard
 from .match import build_proposals, squash
+from .storage_paths import directory, regular
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_PHOTO = 25 * 1024 * 1024
-Image.MAX_IMAGE_PIXELS = 80_000_000
+MAX_PIXELS = 110_000_000  # un móvil de 108 Mpx; más es una bomba de memoria
+MAX_IMPORT = 20 * 1024 * 1024
 CATALOG = [{"title": t, "alt": a, "author": w} for t, a, w in json.loads((ROOT / "app/catalog.json").read_text("utf-8"))]
 
 
@@ -63,6 +72,16 @@ class NumbersIn(Body):
     owned: bool = True
 
 
+class LoanIn(Body):
+    borrower: str = Field(min_length=1, max_length=100)
+    lent_on: date
+
+
+class ReadingIn(Body):
+    progress: Literal["sin_leer", "leyendo", "leido"]
+    finished_on: date | None = None
+
+
 class VolumePatch(Body):
     owned: bool | None = None
     isbn: str | None = Field(None, max_length=20)
@@ -90,13 +109,39 @@ class ConfirmItem(Body):
     isbn: str | None = Field(None, max_length=20)
 
 
+class FirstLoad(Body):
+    backup: dict | None = None
+    photo_id: str | None = None
+    items: list[ConfirmItem] = Field(default_factory=list, max_length=200)
+    review: str | None = None
+
+
 class ConfirmIn(Body):
     items: list[ConfirmItem] = Field(min_length=1, max_length=200)
 
 
-def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
-    app = FastAPI(title="MangaDõ", docs_url=None, redoc_url=None, openapi_url=None)
+def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEEP, hosts=()) -> FastAPI:
+    if folder.resolve().is_relative_to((ROOT / "web").resolve()):
+        raise ValueError("La carpeta de datos no puede estar bajo la interfaz pública")
     data = st.Store(folder)
+    copies = Backups(folder, keep)
+
+    @asynccontextmanager
+    async def lifespan(_):
+        """Copia al arrancar, cada hora si algo ha cambiado, y al apagar."""
+        with copies.in_use():
+            copies.attempt()
+            stop = threading.Event()
+            thread = threading.Thread(target=copies.loop, args=(stop,), daemon=True)
+            thread.start()
+            yield
+            stop.set()
+            thread.join()
+            copies.attempt()
+
+    app = FastAPI(title="MangaDõ", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.add_middleware(Guard, hosts=hosts, limits={"/api/fotos": MAX_PHOTO + 1024 * 1024, "/api/importar": MAX_IMPORT,
+                                                    "/api/inicio": MAX_IMPORT, "/api/kavita/apply": MAX_IMPORT})
     eyes = recognizer or recognizers.ManualRecognizer()
 
     with data.open() as db:  # el ejemplo entra una sola vez, en la primera arrancada
@@ -105,18 +150,22 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
             if demo:
                 st.seed_demo(db, date.today())
 
-    @app.middleware("http")
-    async def guard(request: Request, call_next):
-        # Sin cuentas: al menos que otra web abierta en el navegador no pueda escribir aquí.
-        if request.method not in ("GET", "HEAD") and request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
-            return JSONResponse({"detail": "Petición de otra web"}, 403)
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-        if not request.url.path.startswith("/fonts/"):
-            response.headers["Cache-Control"] = "no-cache"
-        return response
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request, error):
+        return JSONResponse({"detail": "Revisa el formato y los campos enviados"}, 422)
+
+    @app.exception_handler(OSError)
+    @app.exception_handler(sqlite3.Error)
+    async def storage_error(request, error):
+        return JSONResponse({"detail": "No se pudo acceder al almacenamiento local"}, 503)
+
+    @app.exception_handler(st.ActiveLoan)
+    async def active_loan(request, error):
+        return JSONResponse({"detail": "Marca primero la devolución del préstamo pendiente"}, 409)
+
+    @app.exception_handler(OverflowError)
+    async def absurd_number(request, error):  # un id que no cabe en SQLite
+        return JSONResponse({"detail": "Ese número no existe"}, 404)
 
     def fail(message: str, code: int = 422):
         raise HTTPException(code, message)
@@ -161,13 +210,19 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
 
     def snapshot(db) -> dict:
         today = date.today()
+        first = db.execute("SELECT value FROM meta WHERE key='first_load'").fetchone()
+        first = json.loads(first[0]) if first else None
         items = st.collection(db)
+        wishes = st.wishes(db)
+        undo = bool(first and first["digest"] == digest([items, wishes]))
         for s in items:
             s["summary"] = core.summarize(s, today)
         return {
-            "today": today.isoformat(), "series": items, "wishes": st.wishes(db), "notices": core.notices(items, today),
+            "today": today.isoformat(), "series": items, "wishes": wishes, "can_undo_start": undo, "notices": core.notices(items, today),
             "stats": core.stats(items, today), "recognizer": {"name": eyes.name, "reads": eyes.reads},
-            "photos": [dict(r) for r in db.execute("SELECT id, created_at FROM photos ORDER BY created_at DESC")],
+            "backup": copies.status(),
+            "photos": [dict(r) for r in db.execute("SELECT id, created_at FROM photos ORDER BY created_at DESC")
+                       if not first or first.get("photo") != r["id"]],
             "demo": any(s["demo"] for s in items) or bool(db.execute("SELECT 1 FROM wishes WHERE demo=1 AND deleted_at IS NULL").fetchone()),
         }
 
@@ -189,9 +244,45 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
     @app.get("/api/exportar")
     def export():
         with data.open() as db:
-            payload = {"exported_at": st.now(), "series": st.collection(db), "wishes": st.wishes(db)}
+            db.execute("BEGIN")
+            payload = transfer.dump(db)
         return Response(json.dumps(payload, ensure_ascii=False, indent=1), media_type="application/json",
                         headers={"Content-Disposition": f'attachment; filename="mangado-{date.today()}.json"'})
+
+    @app.post("/api/importar", status_code=201)
+    def import_(payload: dict = Payload()):
+        try:
+            backup = transfer.read(payload)
+            with data.open() as db:
+                db.execute("BEGIN IMMEDIATE")
+                if transfer.is_empty(db):  # si no, load lo rechaza y no hay nada que guardar
+                    try:
+                        copies.safety("antes-de-importar")
+                    except (BackupError, sqlite3.Error, OSError):
+                        fail("No se pudo guardar la copia previa. Importación cancelada", 503)
+                return transfer.load(db, backup)
+        except transfer.TransferError as error:
+            fail(str(error), 409 if "colección vacía" in str(error) else 422)
+
+    @app.post("/api/kavita/preview")
+    def kavita_preview(snapshot: kavita.Snapshot):
+        with data.open() as db:
+            db.execute("BEGIN")
+            return kavita.preview(db, snapshot)
+
+    @app.post("/api/kavita/apply")
+    def kavita_apply(snapshot: kavita.Snapshot, rows: list[dict]):
+        with data.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current = kavita.preview(db, snapshot)
+            if current != rows:
+                fail("La vista previa ha cambiado. Vuelve a revisar el archivo", 409)
+            if any(row["add"] for row in current):
+                try:
+                    copies.safety("antes-de-kavita")
+                except (BackupError, sqlite3.Error, OSError):
+                    fail("No se pudo guardar la copia previa. Importación cancelada", 503)
+            return kavita.apply(db, current)
 
     # --- series y tomos -------------------------------------------------------------------------------------------
     @app.post("/api/series", status_code=201)
@@ -231,17 +322,24 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
     def delete_series(series_id: int):
         with data.open() as db:
             need_series(db, series_id)
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM loans WHERE series_id=?", (series_id,)).fetchone():
+                raise st.ActiveLoan()
             db.execute("UPDATE series SET deleted_at=? WHERE id=?", (st.now(), series_id))
         return {"ok": True}
 
     @app.post("/api/series/{series_id}/recuperar")
     def restore_series(series_id: int):
         with data.open() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT title FROM series WHERE id=? AND deleted_at IS NOT NULL", (series_id,)).fetchone()
             if not row:
                 fail("No hay nada que recuperar", 404)
             if twin(db, row["title"]):
                 fail(f"Ya vuelve a haber una serie «{row['title']}»", 409)
+            if db.execute("SELECT 1 FROM kavita k JOIN series s ON k.series_id=s.id WHERE s.deleted_at IS NULL "
+                          "AND k.source_id=(SELECT source_id FROM kavita WHERE series_id=?)", (series_id,)).fetchone():
+                fail("Ya hay una serie activa con ese identificador de Kavita", 409)
             db.execute("UPDATE series SET deleted_at=NULL WHERE id=?", (series_id,))
         return {"ok": True}
 
@@ -252,6 +350,52 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
             need_series(db, series_id)
             st.set_owned(db, series_id, numbers, body.owned, date.today().isoformat())
         return {"numbers": numbers}
+
+    @app.post("/api/series/{series_id}/tomos/{number}/prestamo", status_code=201)
+    def lend(series_id: int, number: int, body: LoanIn):
+        if body.lent_on > date.today():
+            fail("El préstamo no puede empezar en el futuro")
+        with data.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            need_series(db, series_id)
+            if not db.execute("SELECT 1 FROM volumes WHERE series_id=? AND number=? AND owned=1",
+                              (series_id, number)).fetchone():
+                fail("Solo puedes prestar un tomo que tienes", 409)
+            if not db.execute("INSERT OR IGNORE INTO loans VALUES (?,?,?,?)",
+                              (series_id, number, body.borrower, body.lent_on.isoformat())).rowcount:
+                raise st.ActiveLoan()
+        return {"ok": True}
+
+    @app.delete("/api/series/{series_id}/tomos/{number}/prestamo")
+    def give_back(series_id: int, number: int):
+        with data.open() as db:
+            need_series(db, series_id)
+            if not db.execute("DELETE FROM loans WHERE series_id=? AND number=?", (series_id, number)).rowcount:
+                fail("Este tomo no está prestado", 404)
+        return {"ok": True}
+
+    @app.put("/api/series/{series_id}/tomos/{number}/lectura")
+    def set_reading(series_id: int, number: int, body: ReadingIn):
+        if not 0 <= number <= core.MAX_NUMBER:
+            fail("Número de tomo imposible")
+        if body.finished_on and (body.progress != "leido" or body.finished_on > date.today()):
+            fail("Solo un tomo leído puede tener fecha de fin, como máximo hoy")
+        with data.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            need_series(db, series_id)
+            pair = (series_id, number)
+            if body.progress == "sin_leer":
+                db.execute("DELETE FROM reading WHERE series_id=? AND number=?", pair)
+            else:
+                paper = db.execute("SELECT owned FROM volumes WHERE series_id=? AND number=?", pair).fetchone()
+                digital = db.execute("SELECT numbers FROM kavita WHERE series_id=?", (series_id,)).fetchone()
+                if not ((paper and paper[0]) or (digital and number in json.loads(digital[0]))):
+                    fail("El tomo debe estar en papel o en Kavita", 409)
+                db.execute("INSERT OR IGNORE INTO volumes (series_id, number) VALUES (?,?)", pair)
+                db.execute("INSERT INTO reading VALUES (?,?,?,?) ON CONFLICT(series_id, number) "
+                           "DO UPDATE SET progress=excluded.progress, finished_on=excluded.finished_on",
+                           (*pair, body.progress, body.finished_on and body.finished_on.isoformat()))
+        return {"ok": True}
 
     @app.patch("/api/series/{series_id}/tomos/{number}")
     def edit_volume(series_id: int, number: int, body: VolumePatch):
@@ -310,21 +454,43 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
     def photo_path(photo_id: str) -> Path:
         if not re.fullmatch(r"[0-9a-f]{16}", photo_id):
             fail("Esa foto no está", 404)
-        return data.photos / f"{photo_id}.jpg"
+        directory(data.folder)
+        directory(data.photos)
+        path = data.photos / f"{photo_id}.jpg"
+        regular(path)
+        return path
 
     def get_photo(db, photo_id: str) -> dict:
+        photo_path(photo_id)
         row = db.execute("SELECT * FROM photos WHERE id=?", (photo_id,)).fetchone()
         return {**dict(row), "result": json.loads(row["result"])} if row else fail("Esa foto no está", 404)
 
     @app.post("/api/fotos", status_code=201)
     def upload_photo(foto: UploadFile):
+        mime = (foto.content_type or "").split(";")[0].strip().lower()
+        if mime not in {"image/jpeg", "image/png", "image/webp", "application/octet-stream", ""}:
+            fail("Tipo de foto no admitido", 415)
         raw = foto.file.read(MAX_PHOTO + 1)
         if len(raw) > MAX_PHOTO:
             fail("La foto pesa demasiado (máximo 25 MB)", 413)
         try:
-            image = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
-        except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError):
+            # Solo estos tres: Pillow sabe abrir docenas de formatos raros, y cada uno es una puerta más
+            image = Image.open(io.BytesIO(raw), formats=("JPEG", "PNG", "WEBP"))
+            # Muchos móviles guardan JPEG con una segunda imagen dentro (MPO). Vale la primera, que es la foto.
+            kind = "JPEG" if image.format == "MPO" else image.format
+            if mime.startswith("image/") and mime != Image.MIME[kind]:
+                fail("El tipo indicado no coincide con la foto", 415)
+            if image.format != "MPO" and getattr(image, "is_animated", False):
+                fail("Elige una foto fija")
+            fits = image.width * image.height <= MAX_PIXELS  # se mira antes de descomprimir
+            image = ImageOps.exif_transpose(image).convert("RGB") if fits else None
+        except HTTPException:
+            raise
+        except Exception:  # un archivo roto a propósito puede hacer saltar casi cualquier cosa
             fail("Eso no parece una foto que pueda abrir (JPG, PNG o WebP)")
+        if not fits:
+            fail("La foto es enorme (máximo 110 megapíxeles)", 413)
+        image.info.clear()  # Pillow volvería a escribir el comentario del original; aquí solo se guardan píxeles
         reading = eyes.read(image)
         with data.open() as db:
             library = [{**s, "owned": [v["number"] for v in s["volumes"] if v["owned"]],
@@ -332,8 +498,15 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
             result = build_proposals(reading, library, CATALOG)
             photo_id = secrets.token_hex(8)
             image.thumbnail((2000, 2000))
-            image.save(photo_path(photo_id), "JPEG", quality=85)  # recodificada: sin GPS ni demás EXIF
-            db.execute("INSERT INTO photos VALUES (?,?,?,?)", (photo_id, st.now(), eyes.name, json.dumps(result, ensure_ascii=False)))
+            path = photo_path(photo_id)
+            try:
+                with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as saved:
+                    image.save(saved, "JPEG", quality=85)
+                db.execute("INSERT INTO photos VALUES (?,?,?,?)", (photo_id, st.now(), eyes.name, json.dumps(result, ensure_ascii=False)))
+                db.commit()
+            except Exception:  # sin fila no se podría ver ni borrar desde la app
+                path.unlink(missing_ok=True)
+                raise
             return get_photo(db, photo_id)
 
     @app.get("/api/fotos/{photo_id}")
@@ -343,6 +516,8 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
 
     @app.get("/api/fotos/{photo_id}/imagen")
     def photo_file(photo_id: str):
+        with data.open() as db:
+            get_photo(db, photo_id)
         path = photo_path(photo_id)
         return FileResponse(path, media_type="image/jpeg") if path.exists() else fail("Esa foto no está", 404)
 
@@ -350,36 +525,115 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
     def discard_photo(photo_id: str):
         path = photo_path(photo_id)
         with data.open() as db:
+            get_photo(db, photo_id)
             db.execute("DELETE FROM photos WHERE id=?", (photo_id,))
         path.unlink(missing_ok=True)
         return {"ok": True}
+
+    def insert_photo(db, body):
+        added = 0
+        for item in body.items:
+            numbers, isbn = parse(item.numbers), clean_isbn(item.isbn)
+            if isbn and len(numbers) != 1:
+                fail("Un código de barras es de un solo tomo")
+            if item.series_id is not None:
+                sid = need_series(db, item.series_id)["id"]
+            elif item.title:
+                existing = real_twin(db, item.title)
+                known = next((c for c in CATALOG if squash(c["title"]) == squash(item.title)), None)
+                sid = existing["id"] if existing else st.add_series(
+                    db, item.title, author=item.author or (known["author"] if known else ""), location=item.location,
+                    alt=known["alt"] if known else ())
+            else:
+                fail("Hay una serie sin título")
+            before = {r["number"] for r in db.execute("SELECT number FROM volumes WHERE series_id=? AND owned=1", (sid,))}
+            st.set_owned(db, sid, numbers, True, date.today().isoformat())
+            added += len(set(numbers) - before)
+            if isbn:
+                link_isbn(db, sid, numbers[0], isbn)
+        return added
+
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+    def collection_id(db):
+        return digest([st.collection(db), st.wishes(db)])
+
+    def checkpoint(reason):
+        try:
+            return copies.safety(reason).name
+        except (BackupError, sqlite3.Error, OSError):
+            fail("No se pudo guardar la copia previa. No se ha aplicado nada", 503)
+
+    @app.post("/api/inicio")
+    def first_load(body: FirstLoad):
+        with data.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if st.collection(db) or st.wishes(db):
+                fail("La guía solo funciona con la colección vacía. No se ha cambiado nada", 409)
+            today = date.today()
+            review = digest([body.model_dump(exclude={"review"}), today.isoformat()])
+            if body.review:
+                if review != body.review:
+                    fail("La revisión ha cambiado. Vuelve a revisar los huecos", 409)
+                previous = checkpoint("antes-de-inicio")
+            if body.backup is not None and not body.photo_id and not body.items:
+                try:
+                    backup = transfer.read(body.backup)
+                    if any(s.demo for s in backup.series) or any(w.demo for w in backup.wishes):
+                        fail("El archivo incluye datos de ejemplo. Revísalo antes de empezar")
+                    transfer.load(db, backup)
+                except transfer.TransferError as error:
+                    fail(str(error))
+            elif body.photo_id and body.items and body.backup is None:
+                get_photo(db, body.photo_id)
+                insert_photo(db, body)
+            else:
+                fail("Elige una foto o un JSON de MangaDõ")
+            rows = []
+            for series in st.collection(db):
+                summary = core.summarize(series, today)
+                rows.append({"title": series["title"], "owned": core.format_numbers(summary["owned"]),
+                             "missing": core.format_numbers(summary["missing"]),
+                             "digital": core.format_numbers(series.get("kavita", {}).get("numbers", []))})
+            if not rows:
+                fail("No hay series para revisar")
+            if not body.review:
+                db.rollback()
+                return {"rows": rows, "review": review, "wishes": len(backup.wishes) if body.backup else 0}
+            db.execute("INSERT OR REPLACE INTO meta VALUES ('first_load', ?)",
+                       (json.dumps({"before": previous, "digest": collection_id(db), "photo": body.photo_id}),))
+        copies.attempt()
+        return {"before": previous, "error": copies.error}
+
+    @app.post("/api/inicio/deshacer")
+    def undo_first_load():
+        with data.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT value FROM meta WHERE key='first_load'").fetchone()
+            if not row or json.loads(row[0])["digest"] != collection_id(db):
+                fail("La colección ha cambiado. No se ha deshecho nada", 409)
+            saved = checkpoint("antes-de-deshacer-inicio")
+            for table in ("series", "wishes"):
+                db.execute(f"UPDATE {table} SET deleted_at=? WHERE deleted_at IS NULL", (st.now(),))
+            db.execute("DELETE FROM meta WHERE key='first_load'")
+        copies.attempt()
+        return {"saved": saved}
+
+    @app.post("/api/copias")
+    def backup_now():
+        copies.attempt()
+        if copies.error:
+            fail("No se ha podido crear la copia local. Vuelve a intentarlo", 503)
+        return copies.status()
 
     @app.post("/api/fotos/{photo_id}/confirmar")
     def confirm_photo(photo_id: str, body: ConfirmIn):
         """Lo único que mete en la colección lo de una foto. Guarda lo que tú has dejado escrito, no lo que propuso."""
         path = photo_path(photo_id)
-        added = 0
         with data.open() as db:
             get_photo(db, photo_id)
-            for item in body.items:
-                numbers, isbn = parse(item.numbers), clean_isbn(item.isbn)
-                if isbn and len(numbers) != 1:
-                    fail("Un código de barras es de un solo tomo")
-                if item.series_id is not None:
-                    sid = need_series(db, item.series_id)["id"]
-                elif item.title:
-                    existing = real_twin(db, item.title)
-                    known = next((c for c in CATALOG if squash(c["title"]) == squash(item.title)), None)
-                    sid = existing["id"] if existing else st.add_series(
-                        db, item.title, author=item.author or (known["author"] if known else ""), location=item.location,
-                        alt=known["alt"] if known else ())
-                else:
-                    fail("Hay una serie sin título")
-                before = {r["number"] for r in db.execute("SELECT number FROM volumes WHERE series_id=? AND owned=1", (sid,))}
-                st.set_owned(db, sid, numbers, True, date.today().isoformat())
-                added += len(set(numbers) - before)
-                if isbn:
-                    link_isbn(db, sid, numbers[0], isbn)
+            added = insert_photo(db, body)
             db.execute("DELETE FROM photos WHERE id=?", (photo_id,))
         path.unlink(missing_ok=True)
         return {"added": added}
@@ -397,16 +651,21 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
     def clear_demo():
         """Quita solo lo marcado como ejemplo. Lo tuyo no se toca."""
         with data.open() as db:
-            at = st.now()
-            db.execute("UPDATE series SET deleted_at=? WHERE demo=1 AND deleted_at IS NULL", (at,))
-            db.execute("UPDATE wishes SET deleted_at=? WHERE demo=1 AND deleted_at IS NULL", (at,))
+            st.clear_demo(db)
         return {"ok": True}
 
     app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
     return app
 
 
+def data_folder() -> Path:
+    return Path(os.environ.get("MANGADO_DATA") or ROOT / "data").expanduser().absolute()
+
+
 def from_env() -> FastAPI:
-    return create_app(Path(os.environ.get("MANGADO_DATA", ROOT / "data")),
-                      recognizers.load(os.environ.get("MANGADO_RECOGNIZER", "local")),
-                      demo=os.environ.get("MANGADO_DEMO", "1") != "0")
+    keep = os.environ.get("MANGADO_COPIAS") or str(KEEP)
+    if not keep.isdigit() or int(keep) < 1:
+        raise SystemExit(f"MANGADO_COPIAS={keep}: pon cuántos días de copias guardar, 1 o más")
+    hosts = re.split(r"[,\s]+", os.environ.get("MANGADO_ALLOWED_HOSTS", "").strip())
+    return create_app(data_folder(), recognizers.load(os.environ.get("MANGADO_RECOGNIZER") or "local"),
+                      demo=os.environ.get("MANGADO_DEMO", "1") != "0", keep=int(keep), hosts=[h for h in hosts if h])

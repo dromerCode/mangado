@@ -1,4 +1,5 @@
 // Piezas que se repiten: lomos, estantes, iconos.
+import { labels, marks } from "./reading.js";
 import { html, raw } from "./lib.js";
 import { COLORS, FONTS, WIDTHS, artwork, hash, lookOf } from "./spine.js";
 
@@ -25,11 +26,14 @@ export function spine(series, n, { unit, height, state = "tienes", extra = "", t
   const style = state === "tienes"
     ? `--w:${unit}px;--h:${h}px;--bg:${bg};--ink:${ink};--font:'${FONTS[look.font]}';--size:${size.toFixed(1)}px;background-image:${artwork(series, total(series), unit, h)};background-position:-${Math.max(0, n - 1) * unit}px 0`
     : `--w:${unit}px;--h:${h}px`;
-  const body = html`${state === "tienes" && html`<span class="t" aria-hidden="true">${series.title}</span>`}<span class="n" aria-hidden="true">${n}</span>${note && html`<span class="note">${note}</span>`}`;
+  const record = series.volumes.find(v => v.number === n);
+  const progress = record?.progress || "sin_leer";
+  const show = !link && (state === "tienes" || series.kavita?.numbers.includes(n) || progress !== "sin_leer");
+  const body = html`${show && html`<span aria-hidden="true" class="progress-mark">${marks[progress]}</span>`}${state === "tienes" && html`<span class="t" aria-hidden="true">${series.title}</span>`}<span class="n" aria-hidden="true">${n}</span>${note && html`<span class="note">${note}</span>`}`;
   const cls = `spine ${state}${tilt ? " tilt" : ""}`;
   return link
-    ? html`<a class="${cls}" href="#/serie/${series.id}" tabindex="-1" aria-hidden="true" style="${raw(style.replace(/"/g, "&quot;"))}">${body}</a>`
-    : html`<button type="button" class="${cls}" data-do="volume" data-series="${series.id}" data-n="${n}" aria-label="Tomo ${n}, ${says}" style="${raw(style.replace(/"/g, "&quot;"))}" ${raw(extra)}>${body}</button>`;
+    ? html`<span class="${cls}" aria-hidden="true" style="${raw(style.replace(/"/g, "&quot;"))}">${body}</span>`
+    : html`<button type="button" class="${cls}" data-do="volume" data-series="${series.id}" data-n="${n}" aria-label="Tomo ${n}, ${says}, ${series.title}${show ? ", " + labels[progress] : ""}${note ? `, ${note}` : ""}" style="${raw(style.replace(/"/g, "&quot;"))}" ${raw(extra)}>${body}</button>`;
 }
 
 /** Los tomos de una serie en la estantería general, con los huecos de en medio a la vista. */
@@ -37,7 +41,10 @@ export function run(series, height) {
   const { owned } = series.summary;
   if (!owned.length) return "";
   const unit = owned.length > 14 ? 17 : 25, out = [];
-  for (let n = owned[0]; n <= owned.at(-1); n++) out.push(spine(series, n, { unit, height, state: owned.includes(n) ? "tienes" : "falta", link: true }));
+  for (let n = owned[0]; n <= owned.at(-1); n++) {
+    const state = owned.includes(n) ? "tienes" : series.summary.upcoming.includes(n) ? "viene" : "falta";
+    out.push(spine(series, n, { unit, height, state, extra: n === owned[0] ? "" : 'tabindex="-1"' }));
+  }
   return out;
 }
 

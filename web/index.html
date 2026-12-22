@@ -9,13 +9,16 @@
 <meta name="theme-color" content="#150F26" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="preload" href="/fonts/zen-maru-gothic-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
 <script src="/js/theme.js"></script>
 <script type="module" src="/js/app.js"></script>
 </head>
 <body>
+<button class="skip" data-do="skip">Saltar al contenido</button>
+<aside id="offline" role="status" hidden>Sin conexión · Solo lectura. Última colección guardada. <button class="link" id="retry">Reconectar</button></aside>
+<button class="btn" id="install" hidden>Instalar MangaDõ</button>
 <nav id="nav" aria-label="Secciones"></nav>
 <main id="view" tabindex="-1"></main>
 <dialog id="sheet"></dialog>

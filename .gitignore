@@ -2,5 +2,8 @@
 __pycache__/
 .pytest_cache/
 data/
+*.db
+mangado-20*.json
 node_modules/
 *.log
+mangado.env

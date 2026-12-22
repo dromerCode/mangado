@@ -54,6 +54,12 @@ def _borrow_lean(lines: list[Line], size) -> None:
             ln.lean = min(same, key=lambda g: abs(g.box[axis] - ln.box[axis])).lean
 
 
+def _quarter_turn(line: Line, clockwise: bool) -> Line:
+    x0, y0, x1, y1 = line.box
+    box = (1 - y1, x0, 1 - y0, x1) if clockwise else (y0, 1 - x1, y1, 1 - x0)
+    return Line(line.text, line.confidence, box, -line.lean)
+
+
 class ManualRecognizer:
     name = "manual"
     reads: list[str] = []
@@ -80,6 +86,21 @@ class BarcodeRecognizer:
         return Reading(barcodes=list(found.values()))
 
 
+def _improve_contrast(image, np):
+    """Estira la luminancia sin dejar que un reflejo marque el blanco."""
+    gray = image.convert("L")
+    low, middle, high = np.percentile(np.asarray(gray)[::4, ::4], [1, 50, 99])
+    if middle < 40 and high > 200:
+        import cv2
+        enhanced = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(12, 12)).apply(np.asarray(gray))
+        return Image.fromarray(enhanced).convert("RGB")
+    if middle < 40 or not 20 <= high - low < 90:
+        return image
+    white = min(high, middle + 55)
+    gain = min(4, 225 / (white - low))
+    return gray.point([max(0, min(255, round(12 + gain * (i - low)))) for i in range(256)]).convert("RGB")
+
+
 class LocalRecognizer(BarcodeRecognizer):
     name = "local"
     reads = ["codigos", "texto"]
@@ -98,11 +119,24 @@ class LocalRecognizer(BarcodeRecognizer):
         small.thumbnail((OCR_SIDE, OCR_SIDE))
         with self._lock:  # una foto cada vez: el OCR se come varios núcleos
             self._ocr = self._ocr or self._make()
+            small = _improve_contrast(small, np)
             result, _ = self._ocr(np.asarray(small)[:, :, ::-1])
             for points, text, confidence in result or []:
                 reading.lines.append(Line(text, float(confidence), _box(points, small.width, small.height), _lean(points, small.size)))
             _borrow_lean(reading.lines, small.size)
-            self._find_numbers(small, reading, np)
+            words = [ln for ln in reading.lines if sum(c.isalpha() for c in ln.text) >= 3]
+            horizontal = sum(ln.box[2] - ln.box[0] > ln.box[3] - ln.box[1] for ln in words)
+            if horizontal * 2 > len(words):
+                # Gira solo para la lupa. Las evidencias deben seguir sobre la foto original.
+                # Si los títulos se agrupan a la derecha, el pie suele quedar a la izquierda.
+                clockwise = sum(ln.box[0] + ln.box[2] for ln in words) <= len(words)
+                turn = Image.Transpose.ROTATE_270 if clockwise else Image.Transpose.ROTATE_90
+                rotated = Reading(lines=[_quarter_turn(ln, clockwise) for ln in reading.lines])
+                self._find_numbers(small.transpose(turn), rotated, np)
+                for ln in rotated.lines[len(reading.lines):]:
+                    reading.lines.append(_quarter_turn(ln, not clockwise))
+            else:
+                self._find_numbers(small, reading, np)
         return reading
 
     def _find_numbers(self, image: Image.Image, reading: Reading, np) -> None:
@@ -118,7 +152,8 @@ class LocalRecognizer(BarcodeRecognizer):
             lean = title.lean * width / height
             thick = max(12.0, (x1 - x0) * width - abs(lean) * (y1 - y0) * height)
             half = thick * 0.95
-            reach = max((y1 - y0) * height * 1.2, height * 0.25)
+            # En títulos cortos la distancia al número depende más del ancho del lomo.
+            reach = max((y1 - y0) * height * 1.2, height * 0.25, min(10 * thick, height * 0.55))
             for top, bottom in ((y1 * height, min(height, y1 * height + reach)), (max(0, y0 * height - reach), y0 * height)):
                 if bottom - top < thick * 0.5:
                     continue

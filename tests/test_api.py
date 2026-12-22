@@ -27,7 +27,7 @@ def eyes():
 
 @pytest.fixture
 def api(tmp_path, eyes):
-    return TestClient(create_app(tmp_path, eyes, demo=False))
+    return TestClient(base_url="http://localhost", app=create_app(tmp_path, eyes, demo=False))
 
 
 def photo(size=(300, 200), exif=None):
@@ -48,7 +48,7 @@ def only(api):
 
 def test_alta_manual_y_persistencia(tmp_path, api):
     new(api, numbers="1-3, 5", published=6, location="Salón")
-    other = TestClient(create_app(tmp_path, demo=True))  # segundo arranque sobre los mismos datos
+    other = TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=True))  # segundo arranque sobre los mismos datos
     s = other.get("/api/estado").json()["series"]
     assert len(s) == 1  # y el ejemplo no se cuela
     assert s[0]["summary"]["owned"] == [1, 2, 3, 5] and s[0]["summary"]["missing"] == [4, 6]
@@ -161,7 +161,7 @@ def test_la_foto_guardada_no_lleva_exif(api, tmp_path):
 
 
 def test_ejemplo_marcado_y_separable(tmp_path, eyes):
-    api = TestClient(create_app(tmp_path, eyes, demo=True))
+    api = TestClient(base_url="http://localhost", app=create_app(tmp_path, eyes, demo=True))
     estado = api.get("/api/estado").json()
     assert estado["demo"] and all(s["demo"] for s in estado["series"])
     # Lo mío se llama igual que una del ejemplo: no se mezclan
@@ -183,3 +183,16 @@ def test_otra_web_no_puede_escribir(api):
 def test_exportar(api):
     new(api, numbers="1")
     assert json.loads(api.get("/api/exportar").content)["series"][0]["title"] == "Akira"
+
+
+def test_tienda_isbn_sigue_disponible_al_quitar_tomo(api):
+    sid = new(api, numbers="1-3", published=4)
+    url = f"/api/series/{sid}/tomos/2"
+    assert api.patch(url, json={"isbn": "978-0-306-40615-7"}).status_code == 200
+    assert api.patch(url, json={"owned": False}).status_code == 200
+    series = only(api)
+    assert series["summary"]["missing"] == [2, 4]
+    assert series["summary"]["owned"] == [1, 3]
+    assert [(v["number"], v["isbn"]) for v in series["volumes"] if v["isbn"]] == [(2, "9780306406157")]
+    assert api.patch(url, json={"owned": True}).status_code == 200
+    assert only(api)["summary"]["missing"] == [4]
