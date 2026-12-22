@@ -108,3 +108,280 @@ def test_una_respuesta_sin_sentido_es_un_error_controlado():
         source, _ = dex(junk)
         with pytest.raises(covers.SourceError):
             source.search("Akira", [])
+
+
+# --- guardarlas y servirlas -----------------------------------------------------------------------------------------
+import io  # noqa: E402
+
+from fastapi.testclient import TestClient  # noqa: E402
+from PIL import Image  # noqa: E402
+
+from app.main import create_app  # noqa: E402
+from tests.tools.fake_covers import FakeSource, picture, source_id  # noqa: E402
+
+
+@pytest.fixture
+def web():
+    return FakeSource()
+
+
+@pytest.fixture
+def api(tmp_path, web):
+    return TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=False, covers=web))
+
+
+def add(api, title="Akira", author="Katsuhiro Otomo", **extra):
+    r = api.post("/api/series", json={"title": title, "author": author, **extra})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def pull(api):
+    return api.app.state.covers.round()
+
+
+def only(api):
+    return api.get("/api/estado").json()["series"][0]
+
+
+def asked(web, what):
+    return [c for c in web.calls if c[0] == what]
+
+
+def test_baja_los_que_tienes_los_que_faltan_y_los_proximos(api, web):
+    sid = add(api, numbers="1, 3")
+    api.patch(f"/api/series/{sid}/tomos/4", json={"release_date": "2999-01-01"})
+    assert pull(api) == 4
+    s = only(api)
+    assert sorted(s["covers"]) == ["1", "2", "3", "4"]
+    assert (s["original"], s["cover_state"]) == ("アキラ", "lista")
+    one = s["covers"]["1"]
+    assert .6 < one["ratio"] < .7 and one["color"].startswith("#") and one["own"] is False
+    image = api.get(f"/api/portadas/{one['id']}")
+    assert image.status_code == 200 and image.headers["content-type"] == "image/webp"
+    assert "immutable" in image.headers["cache-control"]
+    assert Image.open(io.BytesIO(image.content)).format == "WEBP"
+
+
+def test_no_vuelve_a_pedir_y_luego_solo_lo_nuevo(api, web):
+    sid = add(api, numbers="1-2")
+    pull(api)
+    web.calls.clear()
+    assert pull(api) == 0 and web.calls == []
+    api.put(f"/api/series/{sid}/tomos", json={"numbers": "3"})
+    assert pull(api) == 1
+    assert [c[2] for c in asked(web, "image")] == ["3.jpg"] and not asked(web, "search")
+
+
+def test_lo_que_no_tiene_portada_no_se_pide_en_cada_vuelta(api, web):
+    web.covers[source_id("Akira")] = {1: {"ja": "1.jpg"}}
+    add(api, numbers="1-2")
+    pull(api)
+    web.calls.clear()
+    pull(api)
+    assert web.calls == [] and sorted(only(api)["covers"]) == ["1"]
+
+
+def test_a_mangadex_solo_va_el_titulo(api, web):
+    add(api, numbers="1", publisher="Norma", location="Casa")
+    pull(api)
+    assert asked(web, "search") == [("search", "Akira")]
+    assert "Norma" not in str(web.calls) and "Casa" not in str(web.calls) and "Otomo" not in str(web.calls)
+
+
+def test_con_otro_autor_no_pone_ninguna(api, web):
+    add(api, author="Otra Persona", numbers="1")
+    assert pull(api) == 0
+    assert only(api)["covers"] == {} and only(api)["cover_state"] == "dudosa"
+    web.calls.clear()
+    pull(api)
+    assert web.calls == []
+
+
+def test_entre_varias_validas_gana_la_que_tiene_mas_tomos(api, web):
+    from dataclasses import replace
+    color = replace(web.library["Akira"][0], id=source_id("a color"))
+    web.library["Akira"].insert(0, color)
+    web.covers[color.id] = {1: {"ja": "color.jpg"}}
+    add(api, numbers="1-2")
+    pull(api)
+    assert {c[1] for c in asked(web, "image")} == {source_id("Akira")}
+
+
+def test_cambiar_el_titulo_vuelve_a_buscar_salvo_si_la_elegiste_tu(api, web):
+    sid = add(api, numbers="1")
+    pull(api)
+    before = only(api)["covers"]["1"]["id"]
+    api.patch(f"/api/series/{sid}", json={"title": "Nana", "author": "Ai Yazawa"})
+    pull(api)
+    assert only(api)["covers"]["1"]["id"] != before
+    assert api.put(f"/api/series/{sid}/portadas", json={"id": source_id("Akira"), "original": "アキラ", "lang": "ja"}).status_code == 200
+    pull(api)
+    assert only(api)["covers"]["1"]["id"] == before
+    api.patch(f"/api/series/{sid}", json={"title": "Frieren"})
+    pull(api)
+    assert only(api)["covers"]["1"]["id"] == before
+
+
+def test_ninguna_es_ninguna(api, web):
+    sid = add(api, numbers="1")
+    pull(api)
+    api.put(f"/api/series/{sid}/portadas", json={"id": None})
+    web.calls.clear()
+    pull(api)
+    assert web.calls == [] and only(api)["covers"] == {} and only(api)["cover_state"] == "ninguna"
+
+
+def test_opciones_con_miniatura(api, web):
+    sid = add(api, author="Otra Persona")
+    r = api.get(f"/api/series/{sid}/portadas").json()
+    assert [(o["title"], o["author"], o["id"]) for o in r] == [("Akira", "Katsuhiro Otomo", source_id("Akira"))]
+    assert r[0]["thumb"].startswith("data:image/webp;base64,")
+    web.down = True
+    assert api.get(f"/api/series/{sid}/portadas").status_code == 503
+    assert api.put(f"/api/series/{sid}/portadas", json={"id": "../x"}).status_code == 422
+    assert api.get("/api/series/99/portadas").status_code == 404
+
+
+def own(api, sid, n=1, body=None):
+    return api.post("/api/portadas", data={"series_id": sid, "number": n}, files={"foto": ("f.jpg", body or picture("mía"), "image/jpeg")})
+
+
+def test_la_tuya_manda_y_sobrevive(api, web):
+    sid = add(api, numbers="1")
+    pull(api)
+    before = only(api)["covers"]["1"]["id"]
+    assert own(api, sid).status_code == 201
+    mine = only(api)["covers"]["1"]
+    assert mine["own"] and mine["id"] != before
+    api.put(f"/api/series/{sid}/portadas", json={"id": None})
+    pull(api)
+    assert only(api)["covers"]["1"] == mine
+    assert api.get(f"/api/portadas/{mine['id']}").status_code == 200
+    assert api.delete(f"/api/series/{sid}/tomos/1/portada").status_code == 200
+    assert only(api)["covers"] == {}
+    assert api.delete(f"/api/series/{sid}/tomos/1/portada").status_code == 404
+
+
+def test_una_foto_apaisada_o_estrecha_se_recorta(api):
+    sid = add(api, numbers="1-2")
+    own(api, sid, 1, picture("ancha", (800, 200)))
+    own(api, sid, 2, picture("fina", (200, 900)))
+    covers_ = only(api)["covers"]
+    assert covers_["1"]["ratio"] == .85 and covers_["2"]["ratio"] == .55
+
+
+def test_foto_propia_rara(api):
+    sid = add(api, numbers="1")
+    assert own(api, sid, 1, b"nada").status_code == 422
+    assert own(api, sid, 5000).status_code == 422
+    assert own(api, 99).status_code == 404
+    assert api.post("/api/portadas", json={"series_id": sid}).status_code == 415
+
+
+def test_red_caida_no_estropea_nada_y_se_reintenta(api, web):
+    web.down = True
+    add(api, numbers="1")
+    assert pull(api) == 0
+    assert only(api)["covers"] == {} and only(api)["cover_state"] is None
+    web.down = False
+    assert pull(api) == 1
+
+
+def test_una_imagen_rota_se_salta(api, web):
+    web.broken = {"1.jpg"}
+    add(api, numbers="1-2")
+    assert pull(api) == 1
+    assert sorted(only(api)["covers"]) == ["2"]
+
+
+def test_no_entran_en_el_json_ni_rompen_deshacer(api, web):
+    payload = {"series": [{"id": 1, "title": "Akira", "author": "Katsuhiro Otomo", "location": "Salón", "volumes": [{"number": 1, "owned": True}]}], "wishes": []}
+    review = api.post("/api/inicio", json={"backup": payload}).json()["review"]
+    assert api.post("/api/inicio", json={"backup": payload, "review": review}).status_code == 200
+    assert pull(api) == 1
+    state = api.get("/api/estado").json()
+    assert state["can_undo_start"] is True
+    saved = api.get("/api/exportar").json()
+    assert "covers" not in saved["series"][0] and saved["series"][0]["location"] == "Salón"
+    assert api.post("/api/inicio/deshacer").status_code == 200
+
+
+def test_apagado_no_pide_nada(tmp_path):
+    api = TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=False))
+    sid = add(api, numbers="1")
+    assert pull(api) == 0
+    assert api.get("/api/estado").json()["covers_busy"] is False
+    assert only(api)["covers"] == {}
+    assert api.get(f"/api/series/{sid}/portadas").status_code == 409
+    assert own(api, sid).status_code == 201  # tu foto no necesita red
+
+
+def test_un_archivo_perdido_se_vuelve_a_bajar(tmp_path, api, web):
+    add(api, numbers="1")
+    pull(api)
+    for path in (tmp_path / "portadas").glob("*.webp"):
+        path.unlink()
+    assert only(api)["covers"] == {}
+    assert pull(api) == 1 and sorted(only(api)["covers"]) == ["1"]
+
+
+def test_portada_inexistente_o_con_truco(api):
+    assert api.get("/api/portadas/0123456789abcdef").status_code == 404
+    assert api.get("/api/portadas/..%2f..%2fmangado.db").status_code == 404
+
+
+def test_una_base_antigua_se_abre_y_las_busca(tmp_path, web):
+    import sqlite3
+    first = TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=False))
+    add(first, numbers="1")
+    with sqlite3.connect(tmp_path / "mangado.db") as db:
+        db.execute("DROP TABLE covers")
+        db.execute("DROP TABLE cover_sources")
+    api = TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=False, covers=web))
+    assert pull(api) == 1
+
+
+def test_el_hilo_trabaja_solo_y_se_para(tmp_path, web):
+    import time
+    with TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=False, covers=web)) as api:
+        add(api, numbers="1")
+        end = time.monotonic() + 5
+        while time.monotonic() < end and (api.get("/api/estado").json()["covers_busy"] or not only(api)["covers"]):
+            time.sleep(.02)
+        assert only(api)["covers"]
+
+
+def test_carpetas_privadas(tmp_path, api):
+    add(api, numbers="1")
+    pull(api)
+    assert (tmp_path / "portadas").stat().st_mode & 0o077 == 0
+    assert all(p.stat().st_mode & 0o077 == 0 for p in (tmp_path / "portadas").glob("*.webp"))
+
+
+def test_cambiar_de_portadas_a_media_descarga_no_mezcla(api, web):
+    sid = add(api, numbers="1-3")
+    real = web.image
+
+    def switch(source, file, size=512):
+        web.image = real
+        api.put(f"/api/series/{sid}/portadas", json={"id": source_id("Nana")})
+        return real(source, file, size)
+
+    web.image = switch
+    pull(api)
+    assert only(api)["covers"] == {}
+    pull(api)
+    assert {c[1] for c in asked(web, "image")[-3:]} == {source_id("Nana")} and len(only(api)["covers"]) == 3
+
+
+def test_a_la_semana_se_mira_si_ya_ha_salido_la_portada(tmp_path, api, web):
+    import sqlite3
+    web.covers[source_id("Akira")] = {1: {"ja": "1.jpg"}}
+    add(api, numbers="1-2")
+    pull(api)
+    web.covers[source_id("Akira")][2] = {"ja": "2.jpg"}
+    assert pull(api) == 0
+    with sqlite3.connect(tmp_path / "mangado.db") as db:
+        db.execute("UPDATE cover_sources SET checked_at='2020-01-01T00:00:00'")
+    assert pull(api) == 1

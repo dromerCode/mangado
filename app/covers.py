@@ -1,17 +1,39 @@
 """Portadas: buscarlas en MangaDex, guardarlas aquí y servirlas. A MangaDex solo le llegan títulos y alias."""
 from __future__ import annotations
 
+import base64
+import hashlib
+import importlib
+import io
 import json
+import logging
+import os
 import re
+import threading
 import time
 import unicodedata
 import urllib.request
 from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from urllib.parse import urlencode
+
+from PIL import Image
+
+from . import core, store as st
+from .storage_paths import directory, regular
+
+log = logging.getLogger("uvicorn.error")
 
 API, FILES = "https://api.mangadex.org", "https://uploads.mangadex.org"
 AGENT = "MangaDo/1.0"
 MAX_REPLY = 8 * 1024 * 1024
+MAX_PIXELS = 20_000_000
+EVERY = 3600  # segundos entre repasos
+STALE = timedelta(days=7)  # cada cuánto se vuelve a mirar si ha salido la portada de un tomo que no la tenía
+SIZE = (512, 800)
+RATIOS = (.55, .85)  # ancho entre alto; una foto fuera de esto se recorta por el centro
+IMAGE = re.compile(r"[0-9a-f]{16}")
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 FILE = re.compile(r"[\w-]+(\.[\w-]+)*\.(jpg|jpeg|png|webp|gif)", re.I)
 
@@ -128,3 +150,248 @@ def matching(options: list[Option], title: str, alt: list[str], author: str) -> 
 def language(volumes: dict[int, dict[str, str]], owned: list[int], original: str) -> str:
     """Un solo idioma por serie, para no mezclar ediciones: español si están todos los que tienes; si no, el original."""
     return "es" if owned and all("es" in volumes.get(n, {}) for n in owned) else original
+
+
+def _color(image: Image.Image) -> str:
+    """El color del lomo: el más vivo de los que mandan en la portada."""
+    small = image.resize((60, 90)).quantize(5).convert("RGB")
+    main = sorted(small.getcolors(60 * 90), reverse=True)[:4]
+    _, best = max(main, key=lambda item: max(item[1]) - min(item[1]))
+    return "#%02x%02x%02x" % best
+
+
+def prepare(image: Image.Image) -> tuple[bytes, float, str]:
+    """Imagen lista para guardar, su proporción y el color para el lomo."""
+    image = image.convert("RGB")
+    width, height = image.size
+    low, high = RATIOS
+    if width / height > high:
+        width = max(1, round(height * high))
+    elif width / height < low:
+        height = max(1, round(width / low))
+    left, top = (image.width - width) // 2, (image.height - height) // 2
+    image = image.crop((left, top, left + width, top + height))
+    ratio = min(high, max(low, round(width / height, 3)))
+    image.thumbnail(SIZE)
+    image.info.clear()
+    out = io.BytesIO()
+    image.save(out, "WEBP", quality=80)
+    return out.getvalue(), ratio, _color(image)
+
+
+def decode(body: bytes) -> Image.Image | None:
+    try:
+        image = Image.open(io.BytesIO(body), formats=("JPEG", "PNG", "WEBP"))
+        if image.width * image.height > MAX_PIXELS:
+            return None
+        image.load()
+        return image
+    except Exception:  # una imagen rota puede hacer saltar casi cualquier cosa
+        return None
+
+
+def query_of(series: dict) -> str:
+    return hashlib.sha256(json.dumps([series["title"], series["alt"], series["author"]]).encode()).hexdigest()[:16]
+
+
+class Covers:
+    """Repasa la colección en un hilo aparte y baja lo que falte. Sin fuente solo sirve las fotos propias."""
+
+    def __init__(self, store: st.Store, source=None):
+        self.store, self.source = store, source
+        self.folder, self.mine = store.folder / "portadas", store.folder / "portadas" / "propias"
+        for folder in (self.folder, self.mine):
+            directory(folder, create=True)
+            if folder.stat().st_mode & 0o077:
+                folder.chmod(0o700)
+        self._call = threading.Event()
+        self._working = self._stopping = False
+
+    # --- el hilo ----------------------------------------------------------------------------------------------------
+    @property
+    def busy(self) -> bool:
+        return self._working or self._call.is_set()
+
+    def wake(self) -> None:
+        if self.source:
+            self._call.set()
+
+    def stop(self) -> None:
+        self._stopping = True
+        self._call.set()
+
+    def run(self) -> None:
+        self.wake()
+        while not self._stopping:
+            self._call.wait(EVERY)
+            self._working = True
+            self._call.clear()
+            try:
+                self.round()
+            except Exception:  # el hilo no se muere por una serie rara
+                log.exception("Las portadas han fallado. Se reintenta más tarde")
+            finally:
+                self._working = False
+
+    def round(self) -> int:
+        """Una pasada por toda la colección. Devuelve cuántas portadas nuevas hay."""
+        if not self.source:
+            return 0
+        self._forget_lost()
+        with self.store.open() as db:
+            library = st.collection(db)
+        added = 0
+        try:
+            for series in library:
+                if self._stopping:
+                    break
+                added += self._series(series)
+        except SourceError as error:
+            log.warning("Portadas sin terminar: %s", error)
+        return added
+
+    def _row(self, series_id: int) -> dict | None:
+        with self.store.open() as db:
+            row = db.execute("SELECT * FROM cover_sources WHERE series_id=?", (series_id,)).fetchone()
+        return dict(row) if row else None
+
+    def _series(self, series: dict) -> int:
+        row, query = self._row(series["id"]), query_of(series)
+        if not row or (row["query"] != query and not row["manual"]):
+            self._identify(series, query)
+            row = self._row(series["id"])
+        return self._download(series, row) if row["state"] == "lista" else 0
+
+    def _identify(self, series: dict, query: str) -> None:
+        found = matching(self.source.search(series["title"], series["alt"]), series["title"], series["alt"], series["author"])
+        if len(found) > 1:  # ediciones a color y parecidos: la buena es la que tiene más tomos
+            found = [max(found[:4], key=lambda option: len(self.source.volumes(option.id)))]
+        with self.store.open() as db:
+            old = db.execute("SELECT source_id, manual FROM cover_sources WHERE series_id=?", (series["id"],)).fetchone()
+            if old and old["manual"]:  # la has elegido tú mientras se buscaba
+                return
+            self._point(db, series["id"], found[0].id if found else None, "lista" if found else "dudosa", query=query, manual=0,
+                        original=found[0].original if found else "", origin=found[0].lang if found else "ja")
+
+    @staticmethod
+    def _point(db, series_id, source_id, state, *, query, manual, original="", origin="ja") -> None:
+        old = db.execute("SELECT source_id FROM cover_sources WHERE series_id=?", (series_id,)).fetchone()
+        if not old or old["source_id"] != source_id:
+            db.execute("DELETE FROM covers WHERE series_id=? AND own=0", (series_id,))
+        db.execute("INSERT OR REPLACE INTO cover_sources (series_id, source_id, original, origin_lang, state, manual, query) "
+                   "VALUES (?,?,?,?,?,?,?)", (series_id, source_id, original, origin, state, manual, query))
+
+    def _download(self, series: dict, row: dict) -> int:
+        summary = core.summarize(series, date.today())
+        wanted = {*summary["owned"], *summary["missing"], *summary["upcoming"], *series.get("kavita", {}).get("numbers", [])}
+        fresh = row["checked_at"] and datetime.now() - datetime.fromisoformat(row["checked_at"]) < STALE
+        absent = set(json.loads(row["absent"])) if fresh else set()
+        with self.store.open() as db:
+            have = {r[0] for r in db.execute("SELECT number FROM covers WHERE series_id=? AND own=0", (series["id"],))}
+        if not wanted - have - absent:
+            return 0
+        volumes = self.source.volumes(row["source_id"])
+        lang = language(volumes, summary["owned"], row["origin_lang"])
+        if lang != row["lang"]:
+            have = set()
+            with self.store.open() as db:
+                db.execute("DELETE FROM covers WHERE series_id=? AND own=0", (series["id"],))
+                db.execute("UPDATE cover_sources SET lang=? WHERE series_id=? AND source_id=?", (lang, series["id"], row["source_id"]))
+        added, owned = 0, set(summary["owned"])
+        absent = set()
+        for n in sorted(wanted - have, key=lambda n: (n not in owned, n)):
+            if self._stopping:
+                return added
+            file = volumes.get(n, {}).get(lang)
+            image = decode(self.source.image(row["source_id"], file)) if file and FILE.fullmatch(file) else None
+            if not image:
+                absent.add(n)
+            elif not self._save(series["id"], n, image, own=False, source_id=row["source_id"]):
+                return added  # has cambiado de portadas a mitad: la siguiente vuelta baja las buenas
+            else:
+                added += 1
+        with self.store.open() as db:
+            db.execute("UPDATE cover_sources SET absent=?, checked_at=? WHERE series_id=? AND source_id=?",
+                       (json.dumps(sorted(absent)), st.now(), series["id"], row["source_id"]))
+        return added
+
+    # --- guardar y servir -------------------------------------------------------------------------------------------
+    def _save(self, series_id: int, number: int, image: Image.Image, *, own: bool, source_id: str | None = None) -> bool:
+        body, ratio, color = prepare(image)
+        name = hashlib.sha256(body).hexdigest()[:16]
+        path = (self.mine if own else self.folder) / f"{name}.webp"
+        regular(path)
+        if not path.exists():
+            partial = path.with_name(f".{name}.{threading.get_ident()}")
+            with os.fdopen(os.open(partial, os.O_CREAT | os.O_TRUNC | os.O_WRONLY | os.O_NOFOLLOW, 0o600), "wb") as out:
+                out.write(body)
+            os.replace(partial, path)
+        with self.store.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not own and not db.execute("SELECT 1 FROM cover_sources WHERE series_id=? AND source_id=?", (series_id, source_id)).fetchone():
+                return False
+            db.execute("INSERT OR REPLACE INTO covers VALUES (?,?,?,?,?,?)", (series_id, number, int(own), name, ratio, color))
+        return True
+
+    def keep(self, series_id: int, number: int, image: Image.Image) -> None:
+        self._save(series_id, number, image, own=True)
+
+    def path(self, name: str) -> Path | None:
+        if not IMAGE.fullmatch(name):
+            return None
+        for folder in (self.mine, self.folder):
+            path = folder / f"{name}.webp"
+            regular(path)
+            if path.exists():
+                return path
+        return None
+
+    def _files(self) -> set[tuple[int, str]]:
+        return {(own, path.stem) for own, folder in ((0, self.folder), (1, self.mine)) for path in folder.glob("*.webp")}
+
+    def _forget_lost(self) -> None:
+        """Las bajadas cuyo archivo ya no está (una copia antigua, una carpeta borrada) se vuelven a pedir."""
+        files = self._files()
+        with self.store.open() as db:
+            lost = [(r["series_id"], r["number"]) for r in db.execute("SELECT * FROM covers WHERE own=0") if (0, r["image"]) not in files]
+            db.executemany("DELETE FROM covers WHERE own=0 AND series_id=? AND number=?", lost)
+
+    def attach(self, db, items: list[dict]) -> None:
+        """Añade las portadas al estado. Nunca a la colección: el JSON y la huella de la primera carga no las llevan."""
+        files, found = self._files(), {}
+        for r in db.execute("SELECT * FROM covers ORDER BY own"):  # la propia, después: pisa a la otra
+            if (r["own"], r["image"]) in files:
+                found.setdefault(r["series_id"], {})[str(r["number"])] = {
+                    "id": r["image"], "ratio": r["ratio"], "color": r["color"], "own": bool(r["own"])}
+        sources = {r["series_id"]: r for r in db.execute("SELECT * FROM cover_sources")}
+        for item in items:
+            source = sources.get(item["id"])
+            item["covers"] = found.get(item["id"], {})
+            item["original"] = source["original"] if source else ""
+            item["cover_state"] = source["state"] if source else None
+
+    # --- elegir a mano ----------------------------------------------------------------------------------------------
+    def options(self, series: dict) -> list[dict]:
+        found = self.source.search(series["title"], series["alt"])
+        names = {key(name) for name in [series["title"], *series["alt"]]}
+        found.sort(key=lambda option: not names & {key(name) for name in option.names})
+        out = []
+        for option in found[:6]:
+            image = decode(self.source.image(option.id, option.cover, 256)) if option.cover and FILE.fullmatch(option.cover) else None
+            thumb = "data:image/webp;base64," + base64.b64encode(prepare(image)[0]).decode() if image else ""
+            out.append({"id": option.id, "title": option.title, "original": option.original, "author": option.author,
+                        "year": option.year, "lang": option.lang, "thumb": thumb})
+        return out
+
+    def pick(self, db, series: dict, source_id: str | None, original: str, lang: str) -> None:
+        self._point(db, series["id"], source_id, "lista" if source_id else "ninguna", query=query_of(series), manual=1, original=original, origin=lang)
+
+
+def load(choice: str):
+    """MANGADO_PORTADAS: 1 (MangaDex), 0 (apagado) o modulo:Clase."""
+    if ":" in choice:
+        module, _, cls = choice.partition(":")
+        return getattr(importlib.import_module(module), cls)()
+    if choice not in ("0", "1"):
+        raise SystemExit(f"MANGADO_PORTADAS={choice}: usa 1, 0 o modulo:Clase")
+    return MangaDex() if choice == "1" else None

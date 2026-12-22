@@ -46,6 +46,15 @@ CREATE TABLE IF NOT EXISTS wishes (
 CREATE TABLE IF NOT EXISTS photos (
   id TEXT PRIMARY KEY, created_at TEXT NOT NULL, recognizer TEXT NOT NULL, result TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS cover_sources (
+  series_id INTEGER PRIMARY KEY REFERENCES series(id) ON DELETE CASCADE, source_id TEXT, original TEXT NOT NULL DEFAULT '',
+  origin_lang TEXT NOT NULL DEFAULT 'ja', lang TEXT, state TEXT NOT NULL CHECK (state IN ('lista','dudosa','ninguna')),
+  manual INTEGER NOT NULL DEFAULT 0, query TEXT NOT NULL DEFAULT '', absent TEXT NOT NULL DEFAULT '[]', checked_at TEXT
+);
+CREATE TABLE IF NOT EXISTS covers (
+  series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE, number INTEGER NOT NULL, own INTEGER NOT NULL,
+  image TEXT NOT NULL, ratio REAL NOT NULL, color TEXT NOT NULL, PRIMARY KEY (series_id, number, own)
+);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
 

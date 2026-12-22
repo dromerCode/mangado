@@ -14,14 +14,14 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Body as Payload, FastAPI, HTTPException, UploadFile
+from fastapi import Body as Payload, Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import core, kavita, recognizers, store as st, transfer
+from . import core, covers as cv, kavita, recognizers, store as st, transfer
 from .backups import KEEP, BackupError, Backups
 from .guard import Guard
 from .match import build_proposals, squash
@@ -116,15 +116,22 @@ class FirstLoad(Body):
     review: str | None = None
 
 
+class CoverSourceIn(Body):
+    id: str | None = Field(None, pattern=f"^{cv.UUID.pattern}$")
+    original: str = Field("", max_length=300)
+    lang: str = Field("ja", max_length=10, pattern=r"^[a-z-]+$")
+
+
 class ConfirmIn(Body):
     items: list[ConfirmItem] = Field(min_length=1, max_length=200)
 
 
-def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEEP, hosts=()) -> FastAPI:
+def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEEP, hosts=(), covers=None) -> FastAPI:
     if folder.resolve().is_relative_to((ROOT / "web").resolve()):
         raise ValueError("La carpeta de datos no puede estar bajo la interfaz pública")
     data = st.Store(folder)
     copies = Backups(folder, keep)
+    art = cv.Covers(data, covers)
 
     @asynccontextmanager
     async def lifespan(_):
@@ -134,13 +141,26 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
             stop = threading.Event()
             thread = threading.Thread(target=copies.loop, args=(stop,), daemon=True)
             thread.start()
+            painter = threading.Thread(target=art.run, daemon=True)
+            if art.source:
+                painter.start()
             yield
             stop.set()
+            art.stop()
             thread.join()
+            if art.source:
+                painter.join(timeout=3)  # si está esperando a la red no se le espera
             copies.attempt()
 
-    app = FastAPI(title="MangaDõ", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-    app.add_middleware(Guard, hosts=hosts, limits={"/api/fotos": MAX_PHOTO + 1024 * 1024, "/api/importar": MAX_IMPORT,
+    def after(request: Request):
+        """Tras cada cambio se repasa si falta alguna portada. Si no falta, no sale nada a la red."""
+        yield
+        if request.method != "GET":
+            art.wake()
+
+    app = FastAPI(title="MangaDõ", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan, dependencies=[Depends(after)])
+    app.state.covers = art
+    app.add_middleware(Guard, hosts=hosts, limits={"/api/fotos": MAX_PHOTO + 1024 * 1024, "/api/portadas": MAX_PHOTO + 1024 * 1024, "/api/importar": MAX_IMPORT,
                                                     "/api/inicio": MAX_IMPORT, "/api/kavita/apply": MAX_IMPORT})
     eyes = recognizer or recognizers.ManualRecognizer()
 
@@ -217,7 +237,9 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
         undo = bool(first and first["digest"] == digest([items, wishes]))
         for s in items:
             s["summary"] = core.summarize(s, today)
+        art.attach(db, items)
         return {
+            "covers_busy": art.busy,
             "today": today.isoformat(), "series": items, "wishes": wishes, "can_undo_start": undo, "notices": core.notices(items, today),
             "stats": core.stats(items, today), "recognizer": {"name": eyes.name, "reads": eyes.reads},
             "backup": copies.status(),
@@ -416,6 +438,49 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
                 db.execute(f"UPDATE volumes SET {key}=? WHERE series_id=? AND number=?", (value, series_id, number))
         return {"ok": True}
 
+    # --- portadas -------------------------------------------------------------------------------------------------
+    @app.get("/api/portadas/{name}")
+    def cover_file(name: str):
+        path = art.path(name)
+        return FileResponse(path, media_type="image/webp") if path else fail("Esa portada no está", 404)
+
+    @app.post("/api/portadas", status_code=201)
+    def own_cover(foto: UploadFile, series_id: int = Form(), number: int = Form(ge=0, le=core.MAX_NUMBER)):
+        with data.open() as db:
+            need_series(db, series_id)
+        art.keep(series_id, number, open_photo(foto))
+        return {"ok": True}
+
+    @app.delete("/api/series/{series_id}/tomos/{number}/portada")
+    def drop_own_cover(series_id: int, number: int):
+        with data.open() as db:
+            need_series(db, series_id)
+            if not db.execute("DELETE FROM covers WHERE series_id=? AND number=? AND own=1", (series_id, number)).rowcount:
+                fail("Ese tomo no tiene foto tuya", 404)
+        return {"ok": True}
+
+    def titled(db, series_id: int) -> dict:
+        row = dict(need_series(db, series_id))
+        return {**row, "alt": json.loads(row["alt"])}
+
+    @app.get("/api/series/{series_id}/portadas")
+    def cover_options(series_id: int):
+        with data.open() as db:
+            series = titled(db, series_id)
+        if not art.source:
+            fail("La búsqueda de portadas está apagada", 409)
+        try:
+            return art.options(series)
+        except cv.SourceError:
+            fail("MangaDex no contesta. Prueba en un rato", 503)
+
+    @app.put("/api/series/{series_id}/portadas")
+    def pick_covers(series_id: int, body: CoverSourceIn):
+        with data.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            art.pick(db, titled(db, series_id), body.id, body.original, body.lang)
+        return {"ok": True}
+
     # --- deseos ---------------------------------------------------------------------------------------------------
     @app.post("/api/deseos", status_code=201)
     def create_wish(body: WishIn):
@@ -465,8 +530,7 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
         row = db.execute("SELECT * FROM photos WHERE id=?", (photo_id,)).fetchone()
         return {**dict(row), "result": json.loads(row["result"])} if row else fail("Esa foto no está", 404)
 
-    @app.post("/api/fotos", status_code=201)
-    def upload_photo(foto: UploadFile):
+    def open_photo(foto: UploadFile) -> Image.Image:
         mime = (foto.content_type or "").split(";")[0].strip().lower()
         if mime not in {"image/jpeg", "image/png", "image/webp", "application/octet-stream", ""}:
             fail("Tipo de foto no admitido", 415)
@@ -491,6 +555,11 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
         if not fits:
             fail("La foto es enorme (máximo 110 megapíxeles)", 413)
         image.info.clear()  # Pillow volvería a escribir el comentario del original; aquí solo se guardan píxeles
+        return image
+
+    @app.post("/api/fotos", status_code=201)
+    def upload_photo(foto: UploadFile):
+        image = open_photo(foto)
         reading = eyes.read(image)
         with data.open() as db:
             library = [{**s, "owned": [v["number"] for v in s["volumes"] if v["owned"]],
@@ -668,4 +737,5 @@ def from_env() -> FastAPI:
         raise SystemExit(f"MANGADO_COPIAS={keep}: pon cuántos días de copias guardar, 1 o más")
     hosts = re.split(r"[,\s]+", os.environ.get("MANGADO_ALLOWED_HOSTS", "").strip())
     return create_app(data_folder(), recognizers.load(os.environ.get("MANGADO_RECOGNIZER") or "local"),
-                      demo=os.environ.get("MANGADO_DEMO", "1") != "0", keep=int(keep), hosts=[h for h in hosts if h])
+                      demo=os.environ.get("MANGADO_DEMO", "1") != "0", keep=int(keep), hosts=[h for h in hosts if h],
+                      covers=cv.load(os.environ.get("MANGADO_PORTADAS") or "1"))
