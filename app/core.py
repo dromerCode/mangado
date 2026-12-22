@@ -102,7 +102,6 @@ def stats(collection: list[dict], today: date) -> dict:
         "spent": round(sum(prices), 2),
         "priced": len(prices),
         "by_publisher": ranking("publisher"),
-        "by_location": ranking("location"),
         "by_month": [{"month": m, "count": by_month.get(m, 0)} for m in reversed(months)],
         "undated": sum(1 for _, v in owned if not v["acquired_on"]),
     }

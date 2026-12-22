@@ -37,6 +37,12 @@ def test_sin_autor_solo_vale_un_resultado():
     assert matching([a, b], "Akira", [], "") == []
 
 
+def test_los_alias_del_catalogo_ayudan_a_encontrarla():
+    assert covers.nicknames("Frieren", ["Mi alias"]) == ["Mi alias", "Sousou no Frieren", "Frieren: Beyond Journey's End"]
+    assert covers.nicknames("frieren", ["Sousou no Frieren"]) == ["Sousou no Frieren", "Frieren: Beyond Journey's End"]
+    assert covers.nicknames("No está en el catálogo", ["x"]) == ["x"]
+
+
 def test_un_solo_idioma_por_serie():
     vols = {1: {"ja": "a.jpg", "es": "b.jpg"}, 2: {"ja": "c.jpg", "es": "d.jpg"}, 3: {"ja": "e.jpg"}}
     assert language(vols, [1, 2], "ja") == "es"

@@ -1,0 +1,102 @@
+/* Los libros en 3D, su pie y la pila del móvil. */
+.stage { position: relative; min-height: 0; perspective: 1500px; perspective-origin: 50% 46%; overflow: clip; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none }
+.stage.held { cursor: grabbing }
+.stage .world { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; visibility: hidden }
+.stage.on .world { visibility: visible }
+.world.enter .turn, .world.enter .shade { animation: arrive .6s var(--ease) backwards; animation-delay: calc(var(--k) * 28ms) }
+@keyframes arrive { from { translate: 0 70px; opacity: 0 } }
+.book { position: absolute; width: var(--w); height: var(--h); margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2); pointer-events: none; transform-style: preserve-3d; will-change: transform; outline: 0 }
+.book.home { cursor: pointer }
+.book span { position: absolute; display: block; pointer-events: auto }
+.book .turn { left: 50%; top: 50%; transform-style: preserve-3d; transform: rotateY(var(--turn)) }
+.book :is(.front, .back, .fan) { width: var(--w); height: var(--h); left: calc(var(--w) / -2); top: calc(var(--h) / -2); border-radius: 2px }
+.book :is(.side, .pages) { width: var(--t); height: var(--h); left: calc(var(--t) / -2); top: calc(var(--h) / -2) }
+.book :is(.front, .back, .side, .pages) { backface-visibility: hidden; overflow: hidden }
+.book .front { transform: translateZ(calc(var(--t) / 2)); background: var(--bg) center / 100% 100% }
+.book .front::after { content: ""; position: absolute; inset: 0; background: linear-gradient(270deg, rgb(0 0 0 / .28), rgb(255 255 255 / .22) 2.5%, transparent 6%, transparent 70%, rgb(255 255 255 / .1)) }
+.book .front.drawn { background-size: cover; color: var(--on); font-family: var(--font), var(--ui) }
+.book .front b { position: absolute; left: 0; right: 0; top: 0; padding: 8% 9%; background: var(--bg); font-size: calc(var(--w) * .12); line-height: 1.1; font-weight: 400; overflow-wrap: anywhere; max-height: 60%; overflow: hidden }
+.book .front i { position: absolute; right: 7%; bottom: 4%; font: 900 calc(var(--w) * .2)/1 var(--ui); background: var(--bg); padding: 0 .2em; border-radius: 2px }
+.book .front i:empty { display: none }
+.book .side { transform: rotateY(90deg) translateZ(calc(var(--w) / 2)); background-color: var(--bg); color: var(--on); border-radius: 2px }
+.book .side::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(255 255 255 / .2), transparent 14%, transparent 80%, rgb(0 0 0 / .3)) }
+.book .art { inset: 0 0 auto; height: 24%; background-size: calc(var(--h) * .42) auto; background-position: 45% 32% }
+.book .name { top: 27%; left: 0; width: 100%; height: 57%; display: flex; align-items: center; writing-mode: vertical-rl; white-space: nowrap; font: 400 var(--title)/1 var(--font), var(--ui); overflow: hidden }
+.book .drawn .name { top: 4%; height: auto; max-height: 78%; left: 50%; width: auto; transform: translateX(-50%); background: var(--bg); padding: 6px 2px }
+.book .count { bottom: 8px; left: 0; width: 100%; text-align: center; font: 700 var(--num)/1.15 var(--ui) }
+.book .drawn .count { background: var(--bg) }
+.book .count em { display: block; font-style: normal; font-size: .8em }
+.book .date { display: none }
+.book .pages { transform: rotateY(-90deg) translateZ(calc(var(--w) / 2)); background: repeating-linear-gradient(90deg, #e9e1d2 0 1px, #cfc5b3 1px 2.5px) }
+.book .back { transform: rotateY(180deg) translateZ(calc(var(--t) / 2)); background: var(--bg) }
+.book .fan { background: center / 100% 100%; transform-origin: 100% 100%; transform: translateZ(calc(var(--i) * -8px)) translateX(calc(var(--h) * var(--i) * -.02)) rotate(calc(var(--i) * -2deg)); opacity: var(--focus); filter: brightness(.72) }
+.book .shade { width: calc(var(--w) * 1.25); height: 60px; left: calc(50% - var(--w) * .625); top: calc(100% - 27px); transform: translateZ(calc(var(--w) * -.7)); border-radius: 50%; background: radial-gradient(closest-side, var(--shadow), transparent) }
+.book .edge { display: none; width: var(--w); height: var(--h); left: calc(var(--w) / -2); top: calc(var(--h) / -2); border: 2px dashed var(--soft); opacity: var(--focus); transform: translateZ(calc(var(--t) / 2 + 1px)) }
+.book:focus-visible .edge { display: block; border: 3px solid var(--ink); inset: auto; opacity: 1 }
+
+/* Rosa discontinuo: te falta. Gris discontinuo: no ha salido o solo es digital. */
+.book:is(.falta, .viene, .digital):not(.home) { --rim: var(--soft) }
+.book.falta:not(.home) { --rim: var(--obi) }
+.book:is(.falta, .viene, .digital):not(.home) :is(.pages, .back, .art, .name) { display: none }
+.book:is(.falta, .viene, .digital):not(.home) .front { filter: grayscale(1); opacity: calc(var(--focus) * .34) }
+.book:is(.falta, .viene, .digital):not(.home) .front::after { background: none }
+.book:is(.falta, .viene, .digital):not(.home) .side { background: var(--gap) !important; border: 1.5px dashed var(--rim); color: var(--rim) }
+.book:is(.falta, .viene, .digital):not(.home) .side::after { display: none }
+.book:is(.falta, .viene, .digital):not(.home) .count { background: none }
+.book:is(.falta, .viene, .digital):not(.home) .edge { display: block; border-color: var(--rim) }
+.book.viene .date { display: block; top: 10px; left: 50%; transform: translateX(-50%); writing-mode: vertical-rl; font: 700 12px/1 var(--ui); white-space: nowrap }
+
+/* ---- pie ---- */
+#caption { text-align: center; padding: 0 16px; min-height: 172px }
+#caption :is(h1, h2) { font: 700 clamp(26px, 3vw, 38px)/1.1 var(--title); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere }
+#caption .by { margin-top: 6px; font-size: 14px; color: var(--soft) }
+#caption .by b { color: var(--ink) }
+#caption .how { margin-top: 10px; font-weight: 700 }
+#caption .how em, .lack { font-style: normal; color: var(--obi) }
+#caption .row { justify-content: center; margin-top: 10px }
+.ticks { display: flex; justify-content: center; gap: 3px; margin: 12px auto 0; max-width: 620px }
+.ticks.many { gap: 1px }
+.tick { flex: 0 1 15px; min-width: 0; height: 32px; padding: 7px 0 }
+.tick i { display: block; height: 100%; border-radius: 1px; background: var(--ink); opacity: .42; transition: transform .2s, opacity .2s }
+.tick.falta i { background: none; border: 1.5px dashed var(--obi); opacity: 1 }
+.tick:is(.viene, .digital) i { background: none; border: 1.5px dashed var(--soft); opacity: 1 }
+.ticks.many .tick.falta i { background: var(--obi); border: 0 }
+.tick.here i { transform: scaleY(1.65); opacity: 1 }
+.tick.falta.here i { background: var(--obi) }
+
+/* ---- pila tumbada ---- */
+.pile { display: grid; gap: 5px; margin-top: 4px }
+.lying { position: relative; display: block; height: 68px; border-radius: 4px; overflow: hidden; background: var(--bg); color: var(--on); text-decoration: none; box-shadow: 0 5px 9px -3px var(--shadow); transition: transform .2s var(--ease); content-visibility: auto; contain-intrinsic-height: 68px }
+.pile.enter .lying { animation: fall .5s var(--ease) backwards; animation-delay: calc(var(--k) * 40ms) }
+@keyframes fall { from { transform: translateY(-30px); opacity: 0 } }
+.lying:active { transform: translateX(14px) }
+.lying .art { position: absolute; inset: 0; background-size: cover; background-position: center }
+.lying img { width: 100%; height: 100%; object-fit: cover; object-position: center 34% }
+.lying .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(255 255 255 / .34), transparent 14%, transparent 68%, rgb(0 0 0 / .55)) }
+.lying .name { position: absolute; inset: 0 auto 0 0; display: flex; align-items: center; max-width: calc(100% - 96px); padding: 0 16px 2px 14px; background: var(--bg); font: 400 var(--title)/1.05 var(--font), var(--ui); overflow: hidden }
+.lying .many { position: absolute; inset: 0 0 0 auto; display: grid; place-content: center; min-width: 54px; padding: 0 8px; background: #17151B; color: #fff; text-align: center; font-weight: 700; font-size: 19px; line-height: 1.05 }
+.lying .many small { font-size: 12px; color: #FF6A90 }
+.lying.none { opacity: .75 }
+
+/* ---- miniatura ---- */
+.thumb { position: relative; flex: none; display: block; width: 46px; height: 68px; border-radius: 2px; overflow: hidden; background: var(--bg) center / cover; color: var(--on); box-shadow: 0 3px 7px -2px var(--shadow) }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: cover }
+.thumb b { position: absolute; right: 3px; bottom: 3px; padding: 0 5px; border-radius: 2px; background: var(--bg); font: 700 13px/1.4 var(--ui) }
+.thumb:is(.falta, .viene) { background: var(--gap); box-shadow: none; border: 1.5px dashed var(--obi); color: var(--obi) }
+.thumb.viene { border-color: var(--soft); color: var(--soft) }
+.thumb:is(.falta, .viene) img { filter: grayscale(1); opacity: .45 }
+.thumb:is(.falta, .viene) b { background: var(--paper) }
+.answer .thumb { width: 92px; height: 136px; margin-top: 16px }
+
+/* ---- páginas con carrusel ---- */
+body[data-page=estante] main { max-width: none; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: calc(64px + env(safe-area-inset-bottom)) }
+body[data-page=estante] nav { background: none; border-color: transparent }
+body[data-page=estante] .stage { margin: 0 calc(var(--gutter) * -1) }
+body[data-page=serie] .stage { height: clamp(270px, calc(100dvh - 366px), 620px); width: 100vw; margin-left: calc(50% - 50vw) }
+body[data-page=serie] .top { width: calc(100vw - 2 * var(--gutter)); margin-left: calc(50% - 50vw + var(--gutter)) }
+body[data-page=pila] main { padding-bottom: calc(90px + env(safe-area-inset-bottom)) }
+.options { display: grid; gap: 4px }
+.options button { display: flex; gap: 14px; align-items: center; text-align: left; width: 100%; padding: 10px 0; border-bottom: 1px solid var(--line) }
+.options button small { display: block }
+.options .thumb { width: 60px; height: 88px }
+@media (prefers-reduced-motion: reduce) { .stage .world, .pile { --k: 0 } }

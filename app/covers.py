@@ -33,6 +33,7 @@ EVERY = 3600  # segundos entre repasos
 STALE = timedelta(days=7)  # cada cuánto se vuelve a mirar si ha salido la portada de un tomo que no la tenía
 SIZE = (512, 800)
 RATIOS = (.55, .85)  # ancho entre alto; una foto fuera de esto se recorta por el centro
+CATALOG = json.loads((Path(__file__).parent / "catalog.json").read_text("utf-8"))
 IMAGE = re.compile(r"[0-9a-f]{16}")
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 FILE = re.compile(r"[\w-]+(\.[\w-]+)*\.(jpg|jpeg|png|webp|gif)", re.I)
@@ -190,8 +191,14 @@ def decode(body: bytes) -> Image.Image | None:
         return None
 
 
+def nicknames(title: str, alt: list[str]) -> list[str]:
+    """Tus alias y los que el catálogo de la app sabe de ese título: MangaDex suele usar el japonés."""
+    known = next((names for name, names, _ in CATALOG if key(name) == key(title)), [])
+    return list(dict.fromkeys([*alt, *known]))
+
+
 def query_of(series: dict) -> str:
-    return hashlib.sha256(json.dumps([series["title"], series["alt"], series["author"]]).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps([series["title"], nicknames(series["title"], series["alt"]), series["author"]]).encode()).hexdigest()[:16]
 
 
 class Covers:
@@ -263,7 +270,8 @@ class Covers:
         return self._download(series, row) if row["state"] == "lista" else 0
 
     def _identify(self, series: dict, query: str) -> None:
-        found = matching(self.source.search(series["title"], series["alt"]), series["title"], series["alt"], series["author"])
+        alt = nicknames(series["title"], series["alt"])
+        found = matching(self.source.search(series["title"], alt), series["title"], alt, series["author"])
         if len(found) > 1:  # ediciones a color y parecidos: la buena es la que tiene más tomos
             found = [max(found[:4], key=lambda option: len(self.source.volumes(option.id)))]
         with self.store.open() as db:
@@ -372,7 +380,7 @@ class Covers:
 
     # --- elegir a mano ----------------------------------------------------------------------------------------------
     def options(self, series: dict) -> list[dict]:
-        found = self.source.search(series["title"], series["alt"])
+        found = self.source.search(series["title"], nicknames(series["title"], series["alt"]))
         names = {key(name) for name in [series["title"], *series["alt"]]}
         found.sort(key=lambda option: not names & {key(name) for name in option.names})
         out = []

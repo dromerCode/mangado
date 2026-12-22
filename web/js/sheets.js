@@ -40,28 +40,44 @@ export function volume(s, n, announce = false, today) {
     <form data-submit="volume" ${ids}><div class="pair">${field("Lo que costó", html`<input name="price" inputmode="decimal" value="${v.price ?? ""}" placeholder="9,50">`)}
     ${field("Desde cuándo", html`<input name="acquired_on" type="date" value="${v.acquired_on || ""}">`)}</div>
     ${field("Código de barras (ISBN)", html`<input name="isbn" inputmode="numeric" value="${v.isbn || ""}" placeholder="978…" autocomplete="off">`)}
-    <div class="row"><button class="btn main">Guardar</button>${!v.borrower && html`<button type="button" class="btn" data-do="disown" ${ids}>Ya no lo tengo</button>`}</div></form>`);
+    <div class="row"><button class="btn main">Guardar</button>${!v.borrower && html`<button type="button" class="btn" data-do="disown" ${ids}>Ya no lo tengo</button>`}</div></form>${ownCover(s, n)}`);
   open(`${s.title} ${n}`, html`${reading}<p class="soft">${s.summary.upcoming.includes(n) ? `Sale el ${longDay(v.release_date)}.` : "Te falta."}</p>
     <div class="row" style="margin-top:14px"><button class="btn pink" data-do="own" ${ids}>Ya lo tengo</button><button class="btn" data-do="wish-new" ${ids}>A deseos</button></div>
     <form data-submit="volume" ${ids}>${field("Fecha de salida", html`<input name="release_date" type="date" value="${v.release_date || ""}">`)}
       ${field("Código de barras (ISBN)", html`<input name="isbn" inputmode="numeric" value="${v.isbn || ""}" placeholder="978…" autocomplete="off">`)}
-      <div><button class="btn">Guardar fecha e ISBN</button></div></form>`);
+      <div><button class="btn">Guardar fecha e ISBN</button></div></form>${ownCover(s, n)}`);
 }
 
-export function edit(s, places) {
+/** Cambiar la portada de un tomo por una foto tuya. */
+const ownCover = (s, n) => html`<fieldset style="margin-top:22px"><legend>Portada</legend><div class="row">
+  <label class="btn">${s.covers?.[n]?.own ? "Cambiar mi foto" : "Poner mi foto"}<input class="hidden" type="file" accept="image/*" data-change="cover" data-series="${s.id}" data-n="${n}"></label>
+  ${s.covers?.[n]?.own && html`<button type="button" class="btn" data-do="cover-drop" data-series="${s.id}" data-n="${n}">Quitar mi foto</button>`}</div></fieldset>`;
+
+/** Series de MangaDex entre las que elegir. `options` es null mientras se buscan. */
+export function covers(s, options) {
+  open("Elegir portadas", options === null ? html`<p class="soft" role="status">Buscando «${s.title}» en MangaDex…</p>` : html`
+    <p class="soft">${options.length ? "Elige tu serie. Tus fotos no se tocan." : "MangaDex no encuentra ese título. Prueba a cambiarlo por el original."}</p>
+    <div class="options">${options.map((o) => html`<button type="button" data-do="cover-pick" data-series="${s.id}" data-id="${o.id}" data-original="${o.original}" data-lang="${o.lang}">
+      <span class="thumb">${o.thumb && html`<img src="${o.thumb}" alt="">`}</span><span><strong>${o.title}</strong><small>${[o.author, o.year].filter(Boolean).join(" · ")}</small></span></button>`)}
+      <button type="button" data-do="cover-pick" data-series="${s.id}" data-id=""><span><strong>Sin portadas</strong><small>Se queda con el lomo dibujado</small></span></button></div>`);
+}
+
+export function edit(s) {
   const look = lookOf(s);
   const radios = (name, items) => html`<div class="swatches">${items}</div>`;
   open("Editar serie", html`<form data-submit="edit" data-series="${s.id}">
     ${field("Título", html`<input name="title" required maxlength="200" value="${s.title}">`)}
-    <div class="pair">${field("Dónde está", html`<input name="location" list="edit-places" maxlength="100" value="${s.location}">`)}${field("Publicados", html`<input name="published" type="number" min="0" max="999" value="${s.published ?? ""}">`)}
-    ${field("Editorial", html`<input name="publisher" maxlength="100" value="${s.publisher}">`)}${field("Autor", html`<input name="author" maxlength="200" value="${s.author}">`)}</div>
+    <div class="pair">${field("Publicados", html`<input name="published" type="number" min="0" max="999" value="${s.published ?? ""}">`)}
+    ${field("Editorial", html`<input name="publisher" maxlength="100" value="${s.publisher}">`)}</div>
+    ${field("Autor", html`<input name="author" maxlength="200" value="${s.author}">`)}
     ${field("La serie", html`<select name="status">${[["abierta", "Sigue saliendo"], ["completa", "Terminada"], ["pausada", "En pausa"]].map(([k, t]) => html`<option value="${k}" ${raw(k === s.status ? "selected" : "")}>${t}</option>`)}</select>`)}
     <label class="check"><input type="checkbox" name="follow" ${checked(s.follow)}>Avisarme cuando salga un tomo</label>
-    <fieldset><legend>Color del lomo</legend>${radios("color", COLORS.map(([bg, a], i) => html`<label><input type="radio" name="color" value="${i}" ${checked(i === look.color)} aria-label="Color ${i + 1}"><i style="background:linear-gradient(${bg} 70%, ${a} 70%)"></i></label>`))}</fieldset>
+    <fieldset><legend>Portadas</legend><div class="row"><button type="button" class="btn" data-do="covers" data-series="${s.id}">Elegir portadas</button></div>
+      <small>${{ lista: "Puestas de MangaDex", dudosa: "No he encontrado esta serie con seguridad", ninguna: "Sin portadas, como pediste" }[s.cover_state] || "Aún sin buscar"}</small></fieldset>
+    <fieldset><legend>Color del lomo</legend>${radios("color", [html`<label><input type="radio" name="color" value="" ${checked(s.look?.color == null)} aria-label="El de la portada"><i style="width:auto;padding:0 10px;font-size:14px;background:var(--hole)">Portada</i></label>`, ...COLORS.map(([bg, a], i) => html`<label><input type="radio" name="color" value="${i}" ${checked(i === s.look?.color)} aria-label="Color ${i + 1}"><i style="background:linear-gradient(${bg} 70%, ${a} 70%)"></i></label>`)])}</fieldset>
     <fieldset><legend>Dibujo</legend>${radios("motif", MOTIFS.map((m) => html`<label><input type="radio" name="motif" value="${m}" ${checked(m === look.motif)} aria-label="${m}"><i style="${raw(`background-image:${artwork({ title: s.title, look: { ...look, motif: m } }, 4, 25, 130)}`.replace(/"/g, "&quot;"))}"></i></label>`))}</fieldset>
     <fieldset><legend>Letra</legend>${radios("font", FONTS.map((f, i) => html`<label><input type="radio" name="font" value="${i}" ${checked(i === look.font)} aria-label="${f}"><i style="font-family:'${raw(f)}';background:var(--hole)">Aa</i></label>`))}</fieldset>
-    <div class="row"><button class="btn main">Guardar</button><button type="button" class="btn" data-do="delete" data-series="${s.id}">Borrar serie</button></div>
-    <datalist id="edit-places">${places.map((p) => html`<option value="${p}">`)}</datalist></form>`);
+    <div class="row"><button class="btn main">Guardar</button><button type="button" class="btn" data-do="delete" data-series="${s.id}">Borrar serie</button></div></form>`);
 }
 
 export function wish(w = {}) {

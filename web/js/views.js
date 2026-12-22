@@ -1,96 +1,84 @@
 // Las pantallas. Cada una recibe el estado y devuelve HTML; no guardan nada.
 import { day, daysTo, euros, html, longDay, month, plural, ranges, raw } from "./lib.js";
-import { ICONS, demoTag, field, run, spine } from "./parts.js";
-import { readingSummary } from "./reading.js";
+import { look, seriesBooks, titleSize, volumeBooks } from "./books.js";
+import { ICONS, demoTag, field, thumb } from "./parts.js";
+import { labels, readingSummary } from "./reading.js";
 import { byISBN } from "./isbn.js";
 import { plain, search, verdict } from "./search.js";
-import { COLORS, FONTS, lookOf } from "./spine.js";
+import { FONTS } from "./spine.js";
 
 const top = (extra) => html`<header class="top"><a class="brand" href="#/">MangaDõ</a>${extra}</header>`;
 const back = (href, label) => html`<a class="link" href="${href}">${ICONS.back}${label}</a>`;
 const STATUS = { abierta: "Sigue saliendo", completa: "Terminada", pausada: "En pausa" };
 
-const size = (items) => items.reduce((n, s) => n + s.summary.owned.length, 0);
-/** Los sitios con más tomos primero; lo que no tiene sitio, al final. */
-function byPlace(series) {
-  const places = new Map();
-  for (const s of series) if (s.summary.owned.length) {
-    if (!places.has(s.location)) places.set(s.location, []);
-    places.get(s.location).push(s);
+/** Cuándo sale un tomo apuntado. */
+const release = (s, n) => s.volumes.find((v) => v.number === n)?.release_date;
+
+/** Una marca por tomo. Con el ratón es un atajo; con teclado se usan las flechas de los libros. */
+const ticks = (books, here) => html`<div class="ticks${books.length > 70 ? " many" : ""}" aria-hidden="true">${books.map((b, i) =>
+  html`<button type="button" tabindex="-1" class="tick ${b.state}${b.n === here ? " here" : ""}" data-do="tick" data-series="${b.s.id}" data-n="${b.n}" data-i="${i}" title="${b.n}"><i></i></button>`)}</div>`;
+const by = (s) => (s.original || s.author) && html`<p class="by">${s.original && s.original !== s.title && html`<b lang="ja">${s.original}</b>${s.author && " · "}`}${s.author}</p>`;
+
+/** Lo que se lee debajo del libro que tienes delante. */
+export function caption(book) {
+  const { s, n, state, home } = book, { owned, missing } = s.summary;
+  if (home) {
+    const reading = s.volumes.filter((v) => v.progress === "leyendo").map((v) => v.number), digital = s.kavita?.numbers || [];
+    return html`<h2>${s.title}</h2>${by(s)}
+      <p class="how">${owned.length ? plural(owned.length, "tomo", "tomos") : "Aún no tienes ninguno en papel"}${missing.length > 0 && owned.length > 0 ? html` · <em>${missing.length === 1 ? "te falta" : "te faltan"} ${short(missing)}</em>` : s.summary.complete ? " · completa" : ""}${reading.length > 0 && ` · leyendo el ${ranges(reading)}`}${!owned.length && digital.length > 0 && ` · en Kavita ${short(digital)}`}</p>
+      ${ticks(volumeBooks(s), null)}
+      <p class="row"><a class="link" href="#/serie/${s.id}">Abrir serie</a></p>`;
   }
-  return [...places].sort(([a, x], [b, y]) => !a - !b || size(y) - size(x) || a.localeCompare(b));
+  const v = s.volumes.find((x) => x.number === n), ids = html`data-series="${s.id}" data-n="${n}"`;
+  const how = { tienes: "Lo tienes", falta: html`<em>Te falta</em>`, viene: `Sale el ${day(release(s, n) || "2000-01-01")}`, digital: "Solo en Kavita" }[state];
+  return html`<h1 tabindex="-1">${s.title} ${n}</h1>${by(s)}
+    <p class="how">${how}${book.read !== "sin_leer" && ` · ${labels[book.read]}`}${v?.borrower && ` · Prestado a ${v.borrower}`}</p>
+    ${ticks(volumeBooks(s), n)}
+    <p class="row">${state === "falta" && html`<button class="btn pink" data-do="own" ${ids}>Ya lo tengo</button>`}<button class="link" data-do="volume" ${ids}>Ver tomo</button></p>`;
+}
+/** Los huecos de una serie larga no caben en una línea. */
+const short = (numbers) => { const parts = ranges(numbers).split(", "); return parts.length > 6 ? `${parts.slice(0, 6).join(", ")}…` : parts.join(", "); };
+
+/** El estante del móvil: las series tumbadas, una encima de otra. */
+function pile(state) {
+  return html`<div class="pile">${seriesBooks(state).map(({ s, n, label }, i) => {
+    const face = look(s, n), { owned, missing } = s.summary;
+    return html`<a class="lying${owned.length ? "" : " none"}" href="#/serie/${s.id}" aria-label="${label}" style="--k:${Math.min(i, 14)};--bg:${face.bg};--on:${face.ink};--font:'${raw(FONTS[face.font])}';--title:${Math.max(12, Math.min(25, titleSize(s.title, face.font, 42, 390))).toFixed(1)}px">
+      <span class="art">${face.image && html`<img src="${face.image}" alt="" loading="lazy">`}</span><span class="name">${s.title}</span>
+      <span class="many">${owned.length}${missing.length > 0 && owned.length > 0 && html`<small>−${missing.length}</small>`}</span></a>`;
+  })}</div>`;
 }
 
-// Páginas por espacio ocupado, sin partir una serie entre dos páginas.
-export function shelfPages(series) {
-  const pages = [[]];
-  let used = 0;
-  for (const s of series) {
-    const owned = s.summary.owned;
-    const width = owned.length ? owned.at(-1) - owned[0] + 1 : 1;
-    if (used && used + width > 200) { pages.push([]); used = 0; }
-    pages.at(-1).push(s);
-    used += width;
-  }
-  return pages;
-}
-
-export function home(state, page) {
+export function home(state, narrow) {
   const { stats, series } = state;
   if (!series.length) return html`${top(html`<a class="link" href="#/datos">Datos</a>`)}
     <h1>La estantería está vacía</h1>
     <p class="lead">Hazle una foto a la tuya o apunta la primera serie a mano.</p>
     <p class="row" style="margin-top:22px">${!state.wishes.length && html`<a class="btn pink" href="#/inicio">Primera balda</a>`}<a class="btn" href="#/anadir">Añadir a mano</a><button class="btn" data-do="demo-load">Ver con datos de ejemplo</button></p>`;
-  const ordered = byPlace(series).flatMap(([, items]) => items).concat(series.filter(s => !s.summary.owned.length));
-  const pages = shelfPages(ordered);
-  const current = Math.min(pages.length, Math.max(1, parseInt(page, 10) || 1));
-  const visible = pages[current - 1];
-  const none = visible.filter(s => !s.summary.owned.length);
-  const pager = pages.length > 1 && html`<div class="row pager" role="group" aria-label="Páginas de la estantería">
-    ${current > 1 && html`<a class="btn" href="#/estante/${current - 1}">Anterior</a>`}
-    <span>Página ${current} de ${pages.length}</span>
-    ${current < pages.length && html`<a class="btn" href="#/estante/${current + 1}">Siguiente</a>`}
-    <a class="link" href="#/tienda">Buscar en toda la colección</a></div>`;
-  return html`${top(html`<a class="link" href="#/datos">Datos</a>`)}
-    <h1>${plural(stats.volumes, "tomo", "tomos")} en ${plural(stats.series, "serie", "series")}</h1>
-    <p class="lead">${stats.missing ? html`Para ponerte al día te faltan <a href="#/pendiente">${plural(stats.missing, "tomo", "tomos")}</a>.` : "No te falta ninguno. Disfrútalo mientras dure."}</p>
-    <p class="row"><a class="btn" href="#/lectura">Sigue leyendo</a><a class="link" href="#/salud">Salud</a></p>
-    ${readingKey}
-    ${state.demo && html`<div class="sample"><span>Hay datos inventados de ejemplo</span><button class="link" data-do="demo-clear">Quitarlos</button></div>`}
-    ${pager}
-    ${byPlace(visible).map(([place, items]) => html`<section aria-label="${place || "Sin sitio"}">
-      <div class="place"><h2>${place || "Sin sitio apuntado"}</h2><small>${plural(size(items), "tomo", "tomos")}</small></div>
-      <div class="shelf">${items.map((s) => html`<div class="run" role="group" aria-label="${s.title}, usa las flechas para cambiar de tomo">${run(s, 158)}</div>`)}</div>
-      <div class="names">${items.map((s) => html`<a href="#/serie/${s.id}" aria-label="${s.title}, en papel ${ranges(s.summary.owned)}${s.summary.missing.length ? `, faltan ${ranges(s.summary.missing)}` : ""}"><b>${s.title}</b> ${ranges(s.summary.owned)}</a>`)}</div>
-    </section>`)}
-    ${none.length > 0 && html`<section><h2>Sin tomos en papel</h2><div class="names">${none.map((s) => html`<a href="#/serie/${s.id}"><b>${s.title}</b>${s.kavita && ` · Digital ${ranges(s.kavita.numbers)}`}</a>`)}</div></section>`}
-    ${pager}`;
+  return html`<header class="top"><a class="brand" href="#/">MangaDõ<small class="soft">${plural(stats.volumes, "tomo", "tomos")}</small></a>
+      <span class="row"><a class="link" href="#/lectura">Leyendo</a><a class="link" href="#/datos">Datos</a></span></header>
+    <h1 class="hidden">Estantería, ${plural(stats.volumes, "tomo", "tomos")} en ${plural(stats.series, "serie", "series")}</h1>
+    ${narrow ? pile(state) : html`<div id="stage" class="stage" role="group" aria-label="Estantería. Usa las flechas para cambiar de serie"></div><div id="caption"></div>`}
+    ${state.demo && html`<div class="sample"><span>Hay datos inventados de ejemplo</span><button class="link" data-do="demo-clear">Quitarlos</button></div>`}`;
 }
 
 export function series(state, id) {
   const s = state.series.find((x) => x.id === Number(id));
   if (!s) return html`${top("")}<h1>Esa serie no está</h1><p class="lead"><a href="#/">Volver a la estantería</a></p>`;
-  const { owned, missing, upcoming, published } = s.summary, look = lookOf(s);
+  const { owned, missing, upcoming, published } = s.summary;
   const dates = Object.fromEntries(s.volumes.map((v) => [v.number, v.release_date]));
-  const all = [...new Set([...owned, ...missing, ...upcoming, ...(s.kavita?.numbers || [])])].sort((a, b) => a - b);
-  const unit = all.length > 30 ? 26 : 32;
   const paid = s.volumes.filter((v) => v.owned && v.price != null);
-  return html`<div class="hero" style="--bg:${COLORS[look.color][0]};--font:'${raw(FONTS[look.font])}'">
-      <header class="top">${back("#/", "Estantería")}<button class="link" data-do="edit" data-series="${s.id}">Editar</button></header>
-      <h1>${s.title}</h1>
-      <p class="lead">${s.author}${s.author && s.publisher && ", "}${s.publisher} ${demoTag(s)}</p>
-      <div class="shelf" role="group" aria-label="Tomos de ${s.title}">${all.map((n) => spine(s, n, { unit, height: 184, state: owned.includes(n) ? "tienes" : upcoming.includes(n) ? "viene" : "falta", note: upcoming.includes(n) ? day(dates[n]) : "" }))}</div>
-    </div>
+  return html`<header class="top">${back("#/", "Estantería")}<span>${demoTag(s)} <button class="link" data-do="edit" data-series="${s.id}">Editar</button></span></header>
+    ${volumeBooks(s).length ? html`<div id="stage" class="stage" role="group" aria-label="Tomos de ${s.title}. Usa las flechas para cambiar de tomo"></div><div id="caption"></div>`
+      : html`<h1>${s.title}</h1>${by(s)}<p class="empty">Aún no hay ningún tomo apuntado.</p>`}
     <div class="obi"><span>${missing.length ? html`Te ${missing.length === 1 ? "falta el" : "faltan"} ${ranges(missing)}` : s.summary.complete ? "Colección completa" : owned.length ? "Estás al día" : "Aún no tienes ninguno en papel"}${upcoming.length > 0 && html`. El ${upcoming[0]} sale el ${day(dates[upcoming[0]])}`}</span></div>
-    ${readingKey}
-    <a class="link" href="#/lectura">Sigue leyendo</a>
     ${s.volumes.some(v => v.lent_on) && html`<p><a href="#/prestados">Prestados · ${ranges(s.volumes.filter(v => v.lent_on).map(v => v.number))}</a></p>`}
     <form data-submit="numbers" data-series="${s.id}" style="margin-top:16px;grid-template-columns:1fr auto;align-items:end">
       ${field("Añadir varios de golpe", html`<input name="numbers" placeholder="1-12, 14" autocomplete="off" required>`)}<button class="btn main">Los tengo</button></form>
     <p class="row" style="margin-top:14px"><button class="btn" data-do="announce" data-series="${s.id}" data-n="${Math.max(published, ...upcoming) + 1}">Apuntar próximo tomo</button></p>
     <dl class="facts">
       ${s.kavita && html`<div><dt>Digital · Kavita</dt><dd>${ranges(s.kavita.numbers)}</dd></div>`}
-      <div><dt>Dónde está</dt><dd>${s.location || "Sin apuntar"}</dd></div>
+      ${s.publisher && html`<div><dt>Editorial</dt><dd>${s.publisher}</dd></div>`}
       <div><dt>La serie</dt><dd>${STATUS[s.status]}</dd></div>
       <div><dt>Publicados</dt><dd>${published}</dd></div>
       <div><dt>Avisos</dt><dd>${s.follow ? "La sigues" : "No la sigues"}</dd></div>
@@ -105,7 +93,6 @@ export function pending(state) {
   const months = Map.groupBy(upcoming, ({ v }) => month(v.release_date));
   const gaps = state.series.filter((s) => s.summary.missing.length);
   const when = (iso) => { const d = daysTo(iso, state.today); return d === 1 ? "mañana" : `en ${d} días`; };
-  const mini = (s, n, kind) => html`<div class="mini">${spine(s, n, { unit: 22, height: 74, state: kind, link: true })}</div>`;
   return html`${top("")}<h1>Pendiente</h1>
     <p class="row"><a class="btn" href="#/prestados">Prestados · ${items.length}</a></p>
     ${late > 0 && html`<div class="obi"><a href="#/prestados">Revisa ${plural(late, "préstamo", "préstamos")} de ${LOAN_DAYS} días o más</a></div>`}
@@ -113,11 +100,11 @@ export function pending(state) {
       <button class="link" data-do="own" aria-label="Lo tengo, ${n.title} ${n.number}" data-series="${n.series_id}" data-n="${n.number}">Lo tengo</button>
       <button class="link" data-do="dismiss" aria-label="Quitar aviso de ${n.title} ${n.number}" data-series="${n.series_id}" data-n="${n.number}">Quitar aviso</button></span></div>`)}</div>`}
     <div class="two"><section><h2>Próximos</h2>
-      ${upcoming.length ? [...months].map(([name, items]) => html`<h3 class="soft" style="margin-top:16px;font-size:16px">${name}</h3><ul class="list">${items.map(({ s, v }) => html`<li>${mini(s, v.number, "viene")}
+      ${upcoming.length ? [...months].map(([name, items]) => html`<h3 class="soft" style="margin-top:16px;font-size:16px">${name}</h3><ul class="list">${items.map(({ s, v }) => html`<li>${thumb(s, v.number, "viene")}
         <a class="grow" href="#/serie/${s.id}"><strong>${s.title} ${v.number}</strong><small>${longDay(v.release_date)}</small></a><span class="price">${when(v.release_date)}</span></li>`)}</ul>`)
     : html`<p class="empty">Nada anunciado. Entra en una serie y usa «Apuntar próximo tomo» para que te avise cuando salga.</p>`}</section>
     <section aria-labelledby="gaps-title"><h2 id="gaps-title">Huecos</h2>
-      ${gaps.length ? html`<ul class="list">${gaps.map((s) => html`<li><div class="grow"><a href="#/serie/${s.id}"><strong>${s.title}</strong></a>
+      ${gaps.length ? html`<ul class="list">${gaps.map((s) => html`<li>${thumb(s, s.summary.missing[0], "falta")}<div class="grow"><a href="#/serie/${s.id}"><strong>${s.title}</strong></a>
         <div class="chips">${s.summary.missing.slice(0, 12).map((n) => html`<button class="chip" data-do="volume" data-series="${s.id}" data-n="${n}" aria-label="${s.title}, tomo ${n}, te falta">${n}</button>`)}
         ${s.summary.missing.length > 12 && html`<a class="link" href="#/serie/${s.id}">y ${s.summary.missing.length - 12} más</a>`}</div></div></li>`)}</ul>`
     : html`<p class="empty">Ni un hueco en la estantería.</p>`}</section></div>`;
@@ -128,7 +115,7 @@ export function wishes(state) {
     <p class="lead">Lo que quieres y lo que pagarías. El precio visto lo apuntas tú: MangaDõ no vigila tiendas.</p>
     ${state.wishes.length ? html`<ul class="list" style="margin-top:20px">${state.wishes.map((w) => {
     const s = state.series.find((x) => x.id === w.series_id), hit = w.target_price != null && w.seen_price != null && w.seen_price <= w.target_price;
-    return html`<li>${s && w.number != null && html`<div class="mini">${spine(s, w.number, { unit: 22, height: 74, link: true })}</div>`}
+    return html`<li>${s && w.number != null && thumb(s, w.number, s.summary.owned.includes(w.number) ? "tienes" : "falta")}
         <button class="grow" style="text-align:left" data-do="wish-edit" data-id="${w.id}"><strong>${w.title}${w.number != null && ` ${w.number}`} ${demoTag(w)}</strong>
           <small>${w.seen_price != null ? html`Visto a ${euros(w.seen_price)}${w.seen_where && ` en ${w.seen_where}`}` : "Sin precio visto"}</small></button>
         <span class="price">${w.target_price != null && html`<small>quiero</small><br>${euros(w.target_price)}`}${hit && html`<br><span class="good">a tiro</span>`}</span></li>`;
@@ -177,14 +164,14 @@ function answer(state, s, n) {
   const gap = n > 0 && s.summary.owned.some(x => x > n);
   const wish = state.wishes.find((w) => w.series_id === s.id && w.number === n && w.target_price != null);
   const buy = html`<button class="btn" data-do="own" data-series="${s.id}" data-n="${n}">Me lo llevo</button>`;
-  if (says === "tienes") return html`<div class="answer"><span class="big">Lo tienes</span><p>${s.title} ${n}${volume?.borrower ? `. Prestado a ${volume.borrower}` : s.location && `. Está en: ${s.location}`}</p></div>`;
+  if (says === "tienes") return html`<div class="answer"><span class="big">Lo tienes</span><p>${s.title} ${n}${volume?.borrower ? `. Prestado a ${volume.borrower}` : ""}</p>${thumb(s, n)}</div>`;
   if (says === "no-ha-salido") return html`<div class="answer viene"><span class="big">No ha salido</span><p>${s.title} ${n} está apuntado para el ${longDay(date)}</p>${buy}</div>`;
-  return html`<div class="answer falta"><span class="big">Te falta${digital && " en papel"}</span><p>${digital && "Disponible en Kavita · "}${gap && "Hueco · "}${s.title} ${n}${wish && `. Lo querías por ${euros(wish.target_price)}`}</p>
+  return html`<div class="answer falta"><span class="big">Te falta${digital && " en papel"}</span><p>${digital && "Disponible en Kavita · "}${gap && "Hueco · "}${s.title} ${n}${wish && `. Lo querías por ${euros(wish.target_price)}`}</p>${s.covers?.[n] && thumb(s, n)}
     ${!digital && says === "falta-sin-datos" && html`<p style="font-size:16px">Tengo apuntados ${s.summary.published} publicados, así que no sé si el ${n} existe.</p>`}${buy}</div>`;
 }
 
 export function add(state) {
-  const { reads } = state.recognizer, places = [...new Set(state.series.map((s) => s.location).filter(Boolean))];
+  const { reads } = state.recognizer;
   const what = reads.includes("texto") ? "Leo los títulos y números de los lomos y los códigos de barras, aquí mismo, sin enviar la foto a nadie. Me equivoco a menudo: nada entra hasta que lo confirmas."
     : reads.length ? "Solo leo códigos de barras. Los lomos los escribes tú mirando la foto."
       : "Ahora mismo no hay reconocimiento activo: la foto te sirve de guía y tú escribes los tomos.";
@@ -196,12 +183,11 @@ export function add(state) {
     <section><h2>A mano</h2><form data-submit="series" style="margin-top:14px">
       ${field("Serie", html`<input name="title" list="titles" required maxlength="200" autocomplete="off" placeholder="Título">`)}
       ${field("Tomos que tienes", html`<input name="numbers" autocomplete="off" placeholder="1-12, 14">`, "Vacío si aún no tienes ninguno")}
-      <div class="pair">${field("Cuántos hay publicados", html`<input name="published" type="number" inputmode="numeric" min="0" max="999">`)}
-      ${field("Dónde está", html`<input name="location" list="places" maxlength="100" autocomplete="off" placeholder="Salón">`)}</div>
+      ${field("Cuántos hay publicados", html`<input name="published" type="number" inputmode="numeric" min="0" max="999">`)}
       <details><summary>Más datos</summary><div class="pair">${field("Editorial", html`<input name="publisher" maxlength="100">`)}${field("Autor", html`<input name="author" maxlength="200">`)}
         ${field("La serie", html`<select name="status">${Object.entries(STATUS).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select>`)}</div></details>
       <button class="btn main">Guardar serie</button></form></section></div>
-    <datalist id="titles"></datalist><datalist id="places">${places.map((p) => html`<option value="${p}">`)}</datalist>`;
+    <datalist id="titles"></datalist>`;
 }
 
 export function proposal({ title = "", numbers = "", series_id = "", isbn = "", note = "", on = true, author = "" }) {
@@ -214,7 +200,6 @@ export function photo(state, shot, guided = false) {
   const { proposals, unknown_codes: codes, unknown_text: texts } = shot.result, reads = state.recognizer.reads;
   const rect = (box, kind, text) => html`<i class="${kind}" title="${text}" style="left:${box[0] * 100}%;top:${box[1] * 100}%;width:${(box[2] - box[0]) * 100}%;height:${(box[3] - box[1]) * 100}%"></i>`;
   const found = proposals.length + codes.length;
-  const places = [...new Set(state.series.map((s) => s.location).filter(Boolean))];
   return html`<header class="top">${guided ? back("#/inicio", "Primera balda") : html`${back("#/anadir", "Añadir")}<button class="link" data-do="photo-drop" data-id="${shot.id}">Descartar foto</button>`}</header>
     <h1>${found ? "¿Es esto?" : "No he reconocido nada"}</h1>
     <p class="lead">${found ? "Corrige lo que haga falta. Solo se guarda lo marcado." : reads.length ? "Prueba con más luz, de frente y con menos lomos por foto. O escríbelos tú mirando la imagen." : "No hay reconocimiento activo. Escríbelos tú mirando la imagen."}</p>
@@ -236,9 +221,8 @@ export function photo(state, shot, guided = false) {
     <p style="margin-top:14px"><button class="btn" data-do="prop-add">Añadir otra serie</button></p>
     ${texts.length > 0 && html`<details style="margin-top:14px"><summary>Texto que no sé qué es (${texts.length})</summary><p class="soft">Toca uno para usarlo como título.</p>
       <div class="chips">${texts.map((t) => html`<button class="chip" style="font-weight:700" data-do="prop-add" data-title="${t.text}">${t.text}</button>`)}</div></details>`}
-    <div style="margin-top:20px">${field("Dónde están (para las series nuevas)", html`<input id="place" list="places" maxlength="100" autocomplete="off" placeholder="Salón">`)}</div>
     <div class="confirm"><button class="btn pink" data-do="photo-ok" data-id="${shot.id}">Confirmar</button></div>
-    <datalist id="titles"></datalist><datalist id="places">${places.map((p) => html`<option value="${p}">`)}</datalist>`;
+    <datalist id="titles"></datalist>`;
 }
 
 export function data(state) {
@@ -251,7 +235,8 @@ export function data(state) {
     <section><h2>Lectura</h2>${readingStats(readingSummary(state))}<a class="link" href="#/lectura">Sigue leyendo</a></section>
     ${s.volumes > 0 && html`<section><h2>Tomos que entraron cada mes</h2><ul class="months">${s.by_month.map((m) => html`<li title="${month(m.month)}: ${m.count}"><b>${m.count || ""}</b><i style="--v:${m.count / top12}"></i><span><span class="hidden">${month(m.month)}: ${m.count}</span><span aria-hidden="true" style="border:0">${month(m.month)[0]}</span></span></li>`)}</ul>
       ${s.undated > 0 && html`<p class="soft">${plural(s.undated, "tomo", "tomos")} sin fecha no ${s.undated === 1 ? "sale" : "salen"} aquí.</p>`}</section>
-    <div class="two"><section><h2>Por editorial</h2>${bars(s.by_publisher)}</section><section><h2>Por sitio</h2>${bars(s.by_location)}</section></div>`}
+    <section><h2>Por editorial</h2>${bars(s.by_publisher)}</section>`}
+    <section><h2>Salud de la colección</h2><p class="soft">Huecos, préstamos viejos, posibles duplicados y copias.</p><a class="link" href="#/salud">Ver la salud</a></section>
     <section><h2>Kavita · digital</h2>
       <p class="soft">Usa un JSON de prueba de Kavita. Revisa antes de añadir. Tu colección en papel se conserva.</p>
       <label class="btn">Revisar archivo de Kavita<input type="file" class="hidden" accept=".json,application/json" data-change="kavita"></label>
@@ -279,7 +264,7 @@ export function borrowed(state) {
   return html`${top(back("#/pendiente", "Pendiente"))}<h1>Prestados</h1>
     <p class="lead">Te avisamos en Pendiente a partir de ${LOAN_DAYS} días.</p>
     ${items.length ? html`<ul class="list">${items.map(({ s, v, age, overdue }) => html`
-      <li><div class="grow" style="overflow-wrap:anywhere;min-width:0">
+      <li>${thumb(s, v.number)}<div class="grow" style="overflow-wrap:anywhere;min-width:0">
         <a href="#/serie/${s.id}"><strong>${s.title} · ${v.number}</strong></a>
         <small>${v.borrower} · ${longDay(v.lent_on)}</small>
         <strong>${overdue && "Revisar · "}${age ? plural(age, "día", "días") : "Hoy"}</strong></div>
@@ -303,8 +288,6 @@ export function kavitaPreview(rows) {
     <button class="btn" data-do="kavita-cancel">Cerrar vista previa</button></div>`;
 }
 
-const readingKey = html`<p class="soft read-key">Toca un tomo para marcarlo. ○ Sin leer · ▶ Leyendo · ✓ Leído</p>`;
-
 function readingStats({ read, active, dated, recent }) {
   return html`<p class="lead">${plural(read, "tomo leído", "tomos leídos")} · ${active} en curso</p>
     ${dated > 0 && html`<p>${plural(recent, "tomo terminado", "tomos terminados")} en los últimos 30 días.</p>`}
@@ -316,7 +299,7 @@ export function reading(state) {
   return html`${top(back("#/", "Estantería"))}<h1>Sigue leyendo</h1>
     ${readingStats(stats)}
     ${stats.next.length ? html`<ul class="list">${stats.next.map(({ series, n, availability, started }) => html`
-      <li><div class="grow"><a href="#/serie/${series.id}"><strong>${series.title} · ${n}</strong></a>
+      <li>${thumb(series, n, series.summary.owned.includes(n) || series.kavita?.numbers.includes(n) ? "tienes" : "falta")}<div class="grow"><a href="#/serie/${series.id}/${n}"><strong>${series.title} · ${n}</strong></a>
         <small>${started ? "▶ Leyendo" : "Siguiente"} · ${availability}</small></div>
         <button class="btn" data-do="volume" data-series="${series.id}" data-n="${n}" aria-label="Abrir ${series.title}, tomo ${n}">Abrir</button></li>`)}</ul>`
       : html`<p class="empty">${stats.read ? "No hay más tomos pendientes conocidos en tus series empezadas." : "Toca un tomo en la estantería y marca Leyendo o Leído para empezar."}</p>`}`;
@@ -363,10 +346,9 @@ export function completeFirst(state) {
 }
 
 export function healthReport(state) {
-  const gaps = [], places = [], names = new Map();
+  const gaps = [], names = new Map();
   for (const s of state.series) {
     if (s.summary.missing.length) gaps.push(s);
-    if (s.summary.owned.length && !s.location?.trim()) places.push(s);
     for (const title of [s.title, ...(s.alt || [])]) {
       const key = plain(title).replace(/ (?:edicion )?(?:deluxe|integral|kanzenban|coleccionista|especial)$/, "").replaceAll(" ", "");
       if (!key) continue;
@@ -378,20 +360,17 @@ export function healthReport(state) {
   for (const group of names.values()) if (group.size > 1) {
     duplicates.set([...group].map(s => s.id).join(","), [...group]);
   }
-  return { gaps, places, overdue: loans(state).filter(x => x.overdue), duplicates: [...duplicates.values()] };
+  return { gaps, overdue: loans(state).filter(x => x.overdue), duplicates: [...duplicates.values()] };
 }
 
 export function health(state) {
-  const { gaps, places, overdue, duplicates } = healthReport(state);
+  const { gaps, overdue, duplicates } = healthReport(state);
   const link = s => html`<a href="#/serie/${s.id}"><strong>${s.title}</strong></a>`;
   const list = rows => rows.length ? html`<ul class="list">${rows}</ul>` : html`<p class="soft">Sin incidencias.</p>`;
-  return html`${top(back("#/", "Estantería"))}<h1>Salud de la colección</h1>
+  return html`${top(back("#/datos", "Datos"))}<h1>Salud de la colección</h1>
     <section><h2>Series con huecos · ${gaps.length}</h2>
     ${list(gaps.map(s => html`<li><div class="grow">${link(s)}<p>Faltan · ${ranges(s.summary.missing)}</p></div>
       <button class="btn" data-do="volume" data-series="${s.id}" data-n="${s.summary.missing[0]}" aria-label="Revisar ${s.title} ${s.summary.missing[0]}">Revisar ${s.summary.missing[0]}</button></li>`))}</section>
-    <section><h2>Tomos sin ubicación · ${size(places)}</h2>
-    ${list(places.map(s => html`<li><div class="grow">${link(s)}<p>${ranges(s.summary.owned)}</p></div>
-      <button class="btn" data-do="edit" data-series="${s.id}" aria-label="Ubicar ${s.title}">Ubicar</button></li>`))}</section>
     <section><h2>Préstamos de ${LOAN_DAYS} días o más · ${overdue.length}</h2>
     ${list(overdue.map(({s,v,age}) => html`<li><div class="grow">${link(s)}<p>Tomo ${v.number} · ${v.borrower} · ${age} días</p></div>
       <button class="btn" data-do="volume" data-series="${s.id}" data-n="${v.number}" aria-label="Ver préstamo de ${s.title} ${v.number}">Ver préstamo</button></li>`))}</section>

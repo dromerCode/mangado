@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COLORS } from "../../web/js/spine.js";
-import { shelfPages } from "../../web/js/views.js";
 import { readFileSync } from "node:fs";
 
 function luminance(hex) {
@@ -27,14 +26,8 @@ test("contraste AA en los doce lomos y las dos paletas de la interfaz", () => {
       assert.ok(ratio(color(bg),color("control")) >= 3);
     }
     scores.push(ratio(color("obi"),color("on-obi")));
+    for (const bg of ["paper","card"]) scores.push(ratio(color(bg),color("obi")));  // «te falta» también va escrito en rosa
   }
   console.log("Contraste mínimo", Math.min(...scores).toFixed(2));
   assert.ok(Math.min(...scores) >= 4.5);
-});
-
-test("la paginación conserva las series, los huecos y los tomos digitales", () => {
-  const series = [[], [1,199], [0, 1], [1,999], [3]].map(owned => ({ summary: { owned } }));
-  const pages = shelfPages(series);
-  assert.deepEqual(pages.map(page => page.length), [2,1,1,1]);
-  assert.deepEqual(pages.flat(), series);
 });

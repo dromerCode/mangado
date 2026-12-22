@@ -196,3 +196,13 @@ def test_tienda_isbn_sigue_disponible_al_quitar_tomo(api):
     assert [(v["number"], v["isbn"]) for v in series["volumes"] if v["isbn"]] == [(2, "9780306406157")]
     assert api.patch(url, json={"owned": True}).status_code == 200
     assert only(api)["summary"]["missing"] == [4]
+
+
+def test_editar_sin_sitio_ni_color_conserva_el_sitio_y_vuelve_al_color_de_la_portada(api):
+    """Los sitios ya no salen en pantalla, pero lo que estuviera apuntado no se pierde al guardar."""
+    sid = api.post("/api/series", json={"title": "Con sitio", "numbers": "1", "location": "Salón"}).json()["id"]
+    api.patch(f"/api/series/{sid}", json={"look": {"color": 3, "motif": "luna", "font": 1}})
+    assert api.patch(f"/api/series/{sid}", json={"title": "Otro título", "look": {"color": None, "motif": "luna", "font": 1}}).status_code == 200
+    mine = next(s for s in api.get("/api/estado").json()["series"] if s["id"] == sid)
+    assert (mine["title"], mine["location"]) == ("Otro título", "Salón")
+    assert mine["look"].get("color") is None

@@ -1,6 +1,7 @@
 // Estado, rutas y acciones. Tras cada cambio se vuelve a pedir el estado entero: es pequeño y así no hay dos verdades.
 import { api, blocked, readOnly, html, number, plural, ranges, toast } from "./lib.js";
-import { ICONS } from "./parts.js";
+import { seriesBooks, volumeBooks } from "./books.js";
+import { mount } from "./stage.js";
 import { scanPhoto } from "./isbn.js";
 import { plain } from "./search.js";
 import * as sheets from "./sheets.js";
@@ -9,17 +10,17 @@ import * as views from "./views.js";
 const view = document.getElementById("view"), nav = document.getElementById("nav");
 let state = null, catalog = [], shot = null, shopAsk = { text: "", picked: null };
 
-const TABS = [["", "Estante", ICONS.shelf], ["pendiente", "Pendiente", ICONS.pending], ["anadir", "Añadir", ICONS.add], ["deseos", "Deseos", ICONS.wish], ["tienda", "Tienda", ICONS.shop]];
+const TABS = [["", "Estante"], ["pendiente", "Pendiente"], ["anadir", "Añadir"], ["deseos", "Deseos"], ["tienda", "Tienda"]];
+const narrow = matchMedia("(max-width: 700px)");
 const route = () => location.hash.replace(/^#\/?/, "").split("/");
 const seriesOf = (el) => state.series.find((s) => s.id === Number(el.dataset.series));
-const places = () => [...new Set(state.series.map((s) => s.location).filter(Boolean))];
 
 function drawNav(name) {
   const count = state.notices.length + views.loans(state).filter(item => item.overdue).length;
   if (name === "estante" || name === "lectura") name = "";
   if (name === "prestados") name = "pendiente";
-  nav.innerHTML = html`${TABS.map(([path, label, icon]) => html`<a href="#/${path}" class="${path === "anadir" && "plus"}" ${path === name && html`aria-current="page"`}
-    aria-label="${label}${path === "pendiente" && count > 0 && `, ${plural(count, "aviso", "avisos")}`}">${icon}${path !== "anadir" && html`<span>${label}</span>`}${path === "pendiente" && count > 0 && html`<b>${count}</b>`}</a>`)}`;
+  nav.innerHTML = html`${TABS.map(([path, label]) => html`<a href="#/${path}" class="${path === "anadir" && "plus"}" ${path === name && html`aria-current="page"`}
+    aria-label="${label}${path === "pendiente" && count > 0 && `, ${plural(count, "aviso", "avisos")}`}">${path === "anadir" ? html`<span class="short">+</span><span class="long">Añadir tomos</span>` : label}${path === "pendiente" && count > 0 && html`<b>${count}</b>`}</a>`)}`;
 }
 
 function drawShop() {
@@ -47,17 +48,74 @@ async function reviewFirst(payload) {
   scrollTo(0, 0);
 }
 
+// --- los libros ---------------------------------------------------------------------------------------------------
+let stage = null, lastSeries = null; // el carrusel que hay en pantalla y la última serie que miraste
+
+function setStage(name, id, at) {
+  const place = document.getElementById("stage");
+  const key = place && (name === "serie" ? `serie-${id}` : "estante");
+  const books = place && (name === "serie" ? volumeBooks(state.series.find((s) => s.id === Number(id))) : seriesBooks(state));
+  if (stage && stage.key !== key) { stage.destroy(); stage = null; }
+  if (!place) return;
+  if (stage) { // la misma pantalla: se conserva tal cual, con su tomo delante
+    stage.root.setAttribute("aria-label", place.getAttribute("aria-label"));
+    place.replaceWith(stage.root);
+    stage.update(books);
+    return;
+  }
+  const find = (test, fallback) => { const i = books.findIndex(test); return i < 0 ? fallback : i; };
+  const start = name === "serie" ? (at ? find((b) => b.n === Number(at), 0) : find((b) => b.read === "leyendo", 0))
+    : find((b) => b.s.id === lastSeries, Math.min(2, Math.floor((books.length - 1) / 2)));
+  stage = mount(place, books, {
+    start,
+    onMove(book) {
+      lastSeries = book.s.id;
+      const now = document.getElementById("caption");
+      if (now) now.innerHTML = String(views.caption(book));
+    },
+    onOpen: (book) => (book.home ? (location.hash = `#/serie/${book.s.id}`) : sheets.volume(book.s, book.n, false, state.today)),
+  });
+  stage.key = key;
+}
+
+const coversSign = (s) => JSON.stringify(s.series.map((x) => [x.id, x.covers, x.original, x.cover_state]));
+let waiting = 0;
+/** Mientras el servidor baja portadas, se van poniendo sin mover nada de sitio. */
+function watchCovers() {
+  clearTimeout(waiting);
+  if (state?.covers_busy) waiting = setTimeout(async () => {
+    try {
+      if (!document.hidden && !readOnly()) {
+        const before = coversSign(state), latest = await api("GET", "estado");
+        state = { ...state, series: latest.series, covers_busy: latest.covers_busy };
+        if (coversSign(latest) !== before) {
+          if (stage) setStage(...route());
+          else if (!route()[0] && document.querySelector(".pile")) await draw();
+        }
+      }
+    } catch { /* se intenta en la siguiente */ }
+    watchCovers();
+  }, 2500);
+}
+
 async function draw() {
   firstDraft = null;
   kavitaDraft = null;
-  const [name, id] = route();
+  const [name, id, at] = route();
   drawNav(name);
   if (name === "foto") {
     try { if (shot?.id !== id) shot = await api("GET", `fotos/${encodeURIComponent(id)}`); }
     catch (error) { toast(error.message); location.hash = "#/anadir"; return; }
   }
-  const page = { "": views.home, inicio: views.first, guardado: views.completeFirst, salud: views.health, serie: views.series, lectura: views.reading, pendiente: views.pending, prestados: views.borrowed, deseos: views.wishes, tienda: views.shop, anadir: views.add, datos: views.data }[name];
-  view.innerHTML = String(name === "foto" ? views.photo(state, shot, route()[2] === "inicio") : (page || views.home)(state, id));
+  const page = { inicio: views.first, guardado: views.completeFirst, salud: views.health, serie: views.series, lectura: views.reading, pendiente: views.pending, prestados: views.borrowed, deseos: views.wishes, tienda: views.shop, anadir: views.add, datos: views.data }[name];
+  const first = !view.querySelector(".pile"), inStage = stage?.root.contains(document.activeElement);
+  view.innerHTML = String(name === "foto" ? views.photo(state, shot, at === "inicio") : page ? page(state, id) : views.home(state, narrow.matches));
+  const pile = view.querySelector(".pile");
+  document.body.dataset.page = view.querySelector("#stage") ? (name === "serie" ? "serie" : "estante") : pile ? "pila" : name || "vacia";
+  if (pile && first) pile.classList.add("enter");
+  setStage(name, id, at);
+  if (inStage && stage) stage.root.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
+  watchCovers();
   if (name === "tienda") {
     const ask = document.getElementById("ask");
     ask.value = shopAsk.text;
@@ -98,7 +156,10 @@ async function go() {
     }
     scrollTo(0, 0);
   };
-  if (document.startViewTransition && name !== "tienda" && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(paint);
+  if (document.startViewTransition && name !== "tienda" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const change = document.startViewTransition(paint);
+    change.ready.catch(() => {}); // si navegas otra vez antes de que acabe, el navegador se la salta
+  }
   else await paint();
 
 }
@@ -158,7 +219,25 @@ const actions = {
   },
   volume: (el) => sheets.volume(seriesOf(el), Number(el.dataset.n), false, state.today),
   announce: (el) => sheets.volume(seriesOf(el), Number(el.dataset.n), true),
-  edit: (el) => sheets.edit(seriesOf(el), places()),
+  edit: (el) => sheets.edit(seriesOf(el)),
+  tick: (el) => {
+    if (stage?.key.startsWith("serie")) stage.go(Number(el.dataset.i));
+    else location.hash = `#/serie/${el.dataset.series}/${el.dataset.n}`;
+  },
+  covers: async (el) => {
+    const s = seriesOf(el), sheet = document.getElementById("sheet");
+    sheets.covers(s, null);
+    const waiting = sheet.firstElementChild;
+    try {
+      const options = await api("GET", `series/${s.id}/portadas`);
+      if (sheet.open && waiting.isConnected) sheets.covers(s, options);
+    } catch (error) { if (waiting.isConnected) sheets.close(); toast(error.message); }
+  },
+  "cover-pick": (el) => {
+    const { series, id, original, lang } = el.dataset;
+    return run(() => api("PUT", `series/${series}/portadas`, id ? { id, original, lang } : { id: null }), id ? "Bajando las portadas" : "Sin portadas");
+  },
+  "cover-drop": (el) => run(() => api("DELETE", `series/${el.dataset.series}/tomos/${el.dataset.n}/portada`), "Foto quitada"),
   own: (el) => { const s = seriesOf(el), n = Number(el.dataset.n); return run(() => own(s.id, n, true), `${s.title} ${n}, a la estantería`, () => own(s.id, n, false)); },
   return: el => run(() => api("DELETE", `series/${el.dataset.series}/tomos/${el.dataset.n}/prestamo`), "Tomo devuelto"),
   disown: (el) => { const s = seriesOf(el), n = Number(el.dataset.n); return run(() => own(s.id, n, false), `${s.title} ${n} fuera de la estantería`, () => own(s.id, n, true)); },
@@ -203,8 +282,7 @@ const actions = {
       input.focus();
       return toast(bad.title ? `¿Qué tomos de ${bad.title}? Si no quieres añadirla, desmárcala` : "A esta le falta el título");
     }
-    const location_ = document.getElementById("place").value;
-    const items = rows.map((r) => ({ title: r.title, numbers: r.numbers, author: r.author, location: location_, ...(r.series_id && { series_id: r.series_id }), ...(r.isbn && { isbn: r.isbn }) }));
+    const items = rows.map((r) => ({ title: r.title, numbers: r.numbers, author: r.author, ...(r.series_id && { series_id: r.series_id }), ...(r.isbn && { isbn: r.isbn }) }));
     el.disabled = true;
     if (route()[2] === "inicio") {
       try { await reviewFirst({ photo_id: el.dataset.id, items }); }
@@ -253,7 +331,7 @@ const submits = {
   },
   edit(f, form) {
     const { color, motif, font, follow, published, ...rest } = f;
-    return run(() => api("PATCH", `series/${form.dataset.series}`, { ...rest, published: number(published), follow: follow === "on", look: { color: Number(color), motif, font: Number(font) } }), "Guardado");
+    return run(() => api("PATCH", `series/${form.dataset.series}`, { ...rest, published: number(published), follow: follow === "on", look: { color: number(color), motif, font: Number(font) } }), "Guardado");
   },
   wish(f, form) {
     const { id, series, n } = form.dataset, body = { ...f, target_price: number(f.target_price), seen_price: number(f.seen_price), series_id: number(series), number: number(n) };
@@ -326,6 +404,16 @@ const changes = {
       return api("POST", "importar", data);
     }, r => `Importados ${r.volumes} tomos y ${r.wishes} deseos`);
   },
+  cover(input) {
+    const file = input.files[0], { series, n } = input.dataset;
+    input.value = "";
+    if (!file) return;
+    const form = new FormData();
+    form.append("series_id", series);
+    form.append("number", n);
+    form.append("foto", file);
+    run(() => api("POST", "portadas", form), "Portada cambiada");
+  },
   async photo(input) {
     const guided = route()[0] === "inicio";
     const [file] = input.files;
@@ -343,21 +431,17 @@ const changes = {
 };
 
 // Bloquea antes de abrir selectores, borrar formularios o navegar tras una acción.
-// Una parada de Tab por serie en la estantería, incluso con cientos de tomos.
-view.addEventListener("focusin", event => {
-  const run = event.target.closest(".run");
-  if (!run) return;
-  for (const book of run.querySelectorAll(".spine")) book.tabIndex = book === event.target ? 0 : -1;
-});
-view.addEventListener("keydown", event => {
-  const book = event.target.closest(".run .spine");
-  if (!book || event.altKey || event.ctrlKey || event.metaKey) return;
-  const target = { ArrowRight: book.nextElementSibling, ArrowLeft: book.previousElementSibling,
-    Home: book.parentElement.firstElementChild, End: book.parentElement.lastElementChild }[event.key];
-  if (target) { event.preventDefault(); target.focus(); }
+// Las flechas mueven los libros aunque el foco esté en otra parte de la página.
+document.addEventListener("keydown", (event) => {
+  if (!stage || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+  if (document.getElementById("sheet").open || event.target.closest("input, select, textarea, [role=radio]")) return;
+  const to = { ArrowRight: stage.index + 1, ArrowLeft: stage.index - 1, Home: 0, End: stage.length - 1 }[event.key];
+  if (to == null || ((event.key === "Home" || event.key === "End") && !stage.root.contains(event.target))) return;
+  event.preventDefault();
+  stage.go(Math.max(0, Math.min(stage.length - 1, to)));
 });
 
-const localActions = new Set(["skip", "first-back", "close", "volume", "shop-clear", "shop-pick", "kavita-cancel"]);
+const localActions = new Set(["tick", "skip", "first-back", "close", "volume", "shop-clear", "shop-pick", "kavita-cancel"]);
 document.addEventListener("click", e => {
   const control = e.target.closest("[data-do], [data-change], [download], button[type=submit]");
   if (!control || !readOnly()) return;
@@ -415,6 +499,7 @@ addEventListener("online", () => setTimeout(reconnect, 400));
 setInterval(() => { if (!offline.hidden && navigator.onLine) reconnect(); }, 5000);
 document.getElementById("retry").onclick = () => navigator.onLine ? reconnect() : toast(blocked);
 addEventListener("hashchange", go);
+narrow.addEventListener("change", () => { if (state && ["", "estante"].includes(route()[0])) draw(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && ["", "estante", "pendiente", "prestados", "lectura"].includes(route()[0]) && !document.getElementById("sheet").open) refresh().catch(() => {}); });
 
 try {
