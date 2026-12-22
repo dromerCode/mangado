@@ -162,16 +162,16 @@ def clear_demo(db) -> None:
 # Datos inventados para enseñar la app. Los tomos publicados, fechas, precios y editoriales NO son datos reales.
 DEMO = [
     # título, autor, sello, sitio, publicados, estado, tengo, look
-    ("Frieren", "Kanehito Yamada y Tsukasa Abe", "Sello A", "Salón", 11, "abierta", "1-8, 10", {"color": 7, "motif": "luna", "font": 1}),
-    ("Chainsaw Man", "Tatsuki Fujimoto", "Sello A", "Salón", 17, "abierta", "1-12, 14-16", {"color": 1, "motif": "rayos", "font": 0}),
-    ("Witch Hat Atelier", "Kamome Shirahama", "Sello B", "Salón", 12, "abierta", "1-12", {"color": 5, "motif": "olas", "font": 3}),
-    ("Akira", "Katsuhiro Otomo", "Sello A", "Salón", 6, "completa", "1-6", {"color": 0, "motif": "sol", "font": 0}),
-    ("Yotsuba", "Kiyohiko Azuma", "Sello C", "Salón", 15, "pausada", "1-9, 13", {"color": 3, "motif": "nubes", "font": 2}),
-    ("Vinland Saga", "Makoto Yukimura", "Sello C", "Cuarto", 26, "abierta", "1-19", {"color": 8, "motif": "montes", "font": 1}),
-    ("Dandadan", "Yukinobu Tatsu", "Sello C", "Cuarto", 14, "abierta", "1-7, 9", {"color": 2, "motif": "puntos", "font": 4}),
-    ("Nana", "Ai Yazawa", "Sello A", "Cuarto", 21, "pausada", "1-21", {"color": 9, "motif": "petalos", "font": 3}),
-    ("Slam Dunk", "Takehiko Inoue", "Sello D", "Caja del trastero", 20, "completa", "1-20", {"color": 11, "motif": "sol", "font": 4}),
-    ("Mushishi", "Yuki Urushibara", "Sello B", "Caja del trastero", 10, "completa", "1-4", {"color": 4, "motif": "olas", "font": 5}),
+    ("Frieren", "Kanehito Yamada y Tsukasa Abe", "Sello A", "Salón", 11, "abierta", "1-8, 10", {"motif": "luna", "font": 1}),
+    ("Chainsaw Man", "Tatsuki Fujimoto", "Sello A", "Salón", 17, "abierta", "1-12, 14-16", {"motif": "rayos", "font": 0}),
+    ("Witch Hat Atelier", "Kamome Shirahama", "Sello B", "Salón", 12, "abierta", "1-12", {"motif": "olas", "font": 3}),
+    ("Akira", "Katsuhiro Otomo", "Sello A", "Salón", 6, "completa", "1-6", {"motif": "sol", "font": 0}),
+    ("Yotsuba", "Kiyohiko Azuma", "Sello C", "Salón", 15, "pausada", "1-9, 13", {"motif": "nubes", "font": 2}),
+    ("Vinland Saga", "Makoto Yukimura", "Sello C", "Cuarto", 26, "abierta", "1-19", {"motif": "montes", "font": 1}),
+    ("Dandadan", "Yukinobu Tatsu", "Sello C", "Cuarto", 14, "abierta", "1-7, 9", {"motif": "puntos", "font": 4}),
+    ("Nana", "Ai Yazawa", "Sello A", "Cuarto", 21, "pausada", "1-21", {"motif": "petalos", "font": 3}),
+    ("Slam Dunk", "Takehiko Inoue", "Sello D", "Caja del trastero", 20, "completa", "1-20", {"motif": "sol", "font": 4}),
+    ("Mushishi", "Yuki Urushibara", "Sello B", "Caja del trastero", 10, "completa", "1-4", {"motif": "olas", "font": 5}),
 ]
 
 
