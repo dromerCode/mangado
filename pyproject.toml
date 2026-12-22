@@ -1,5 +1,5 @@
 [project]
-name = "lomo"
+name = "mangado"
 version = "0.1.0"
 description = "Tu colección de manga, vista por el lomo."
 requires-python = ">=3.12,<3.13"

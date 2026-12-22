@@ -1,6 +1,6 @@
 // Primero la red; si no hay, lo último que se vio. Así el modo tienda responde dentro de un sótano sin cobertura.
 // (El navegador solo activa esto en localhost o con HTTPS.)
-const CACHE = "lomo-1";
+const CACHE = "mangado-1";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

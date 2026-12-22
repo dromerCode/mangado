@@ -149,7 +149,7 @@ def test_codigo_nuevo_se_aprende(api, eyes):
 
 def test_archivos_raros(api):
     assert api.post("/api/fotos", files={"foto": ("x.jpg", b"no soy una foto", "image/jpeg")}).status_code == 422
-    assert api.get("/api/fotos/..%2F..%2Flomo.db/imagen").status_code == 404
+    assert api.get("/api/fotos/..%2F..%2Fmangado.db/imagen").status_code == 404
 
 
 def test_la_foto_guardada_no_lleva_exif(api, tmp_path):

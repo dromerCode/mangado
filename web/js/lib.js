@@ -13,7 +13,7 @@ export async function api(method, path, body) {
   else if (body !== undefined) { options.body = JSON.stringify(body); options.headers = { "Content-Type": "application/json" }; }
   let response;
   try { response = await fetch(`/api/${path}`, options); }
-  catch { throw new Error("Sin conexión con lomo. No se ha guardado"); }
+  catch { throw new Error("Sin conexión con MangaDõ. No se ha guardado"); }
   const data = await response.json().catch(() => null);
   if (response.ok) return data;
   throw new Error(typeof data?.detail === "string" ? data.detail : "Hay algún dato que no cuadra");

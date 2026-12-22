@@ -1,6 +1,6 @@
-# lomo
+# MangaDõ
 
-Tu colección de manga, vista por el lomo. (Nombre provisional.)
+Tu colección de manga, vista por el lomo.
 
 Cada serie tiene una ilustración que cruza todos sus tomos, como en las colecciones japonesas: si te falta uno, al dibujo
 le falta un trozo. Es una herramienta personal: sin cuentas, sin red social y sin mandar nada fuera de tu máquina.
@@ -24,10 +24,10 @@ inventados. Se quitan con un botón en la portada y nunca se mezclan con lo tuyo
 
 | Variable | Por defecto | |
 |---|---|---|
-| `LOMO_PORT`, `LOMO_HOST` | `9480`, `127.0.0.1` | No tiene contraseña: no la saques de localhost sin algo delante |
-| `LOMO_DATA` | `data/` | Base de datos (`lomo.db`) y fotos sin confirmar |
-| `LOMO_DEMO` | `1` | `0` para empezar vacío |
-| `LOMO_RECOGNIZER` | `local` | `local`, `codigos`, `manual` o `modulo:Clase` |
+| `MANGADO_PORT`, `MANGADO_HOST` | `9480`, `127.0.0.1` | No tiene contraseña: no la saques de localhost sin algo delante |
+| `MANGADO_DATA` | `data/` | Base de datos (`mangado.db`) y fotos sin confirmar |
+| `MANGADO_DEMO` | `1` | `0` para empezar vacío |
+| `MANGADO_RECOGNIZER` | `local` | `local`, `codigos`, `manual` o `modulo:Clase` |
 
 ## Qué es real y qué no
 
@@ -81,7 +81,7 @@ class MiVision:
         return Reading(guesses=[Guess("Chainsaw Man", 4, 0.9, (0.1, 0.1, 0.14, 0.9))])  # caja en proporción 0-1
 ```
 
-`LOMO_RECOGNIZER=mi_modulo:MiVision ./arrancar.sh`. La propuesta, la corrección y la confirmación no cambian.
+`MANGADO_RECOGNIZER=mi_modulo:MiVision ./arrancar.sh`. La propuesta, la corrección y la confirmación no cambian.
 
 ## Tests
 
@@ -101,13 +101,12 @@ export PLAYWRIGHT_FROM=~/.local/lib/node_modules/@playwright/cli/x.js   # con HO
 
 ## Por decidir
 
-1. **Nombre.** «lomo» es provisional.
-2. **Reconocimiento.** Probar primero con fotos reales. Si se queda corto: un modelo de visión local (gratis, ocupa GPU) o una
+1. **Reconocimiento.** Probar primero con fotos reales. Si se queda corto: un modelo de visión local (gratis, ocupa GPU) o una
    API (mejor, de pago, y la foto sale de casa).
-3. **Dónde vive.** Para usarla en una tienda tiene que llegar el móvil, y para que abra sin cobertura necesita HTTPS.
+2. **Dónde vive.** Para usarla en una tienda tiene que llegar el móvil, y para que abra sin cobertura necesita HTTPS.
    `tailscale serve` encaja: HTTPS y solo tus dispositivos. Con un subdominio público habría que ponerle contraseña.
-4. **Copias.** Si se despliega en `/DATA/AppData`, entra en la copia nocturna. En `Proyectos/` no hay copia de `data/`.
-5. **Fechas y tomos publicados en España.** Qué fuente usar, y si permite consultarla de forma automática.
+3. **Copias.** Si se despliega en `/DATA/AppData`, entra en la copia nocturna. En `Proyectos/` no hay copia de `data/`.
+4. **Fechas y tomos publicados en España.** Qué fuente usar, y si permite consultarla de forma automática.
 
 ## Ideas apuntadas, sin hacer
 

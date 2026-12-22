@@ -4,7 +4,7 @@ import { ICONS, demoTag, field, run, spine } from "./parts.js";
 import { search, verdict } from "./search.js";
 import { COLORS, FONTS, lookOf } from "./spine.js";
 
-const top = (extra) => html`<header class="top"><a class="brand" href="#/">lomo</a>${extra}</header>`;
+const top = (extra) => html`<header class="top"><a class="brand" href="#/">MangaDõ</a>${extra}</header>`;
 const back = (href, label) => html`<a class="link" href="${href}">${ICONS.back}${label}</a>`;
 const STATUS = { abierta: "Sigue saliendo", completa: "Terminada", pausada: "En pausa" };
 
@@ -87,7 +87,7 @@ export function pending(state) {
 
 export function wishes(state) {
   return html`${top(html`<button class="btn" data-do="wish-new">Apuntar deseo</button>`)}<h1>Deseos</h1>
-    <p class="lead">Lo que quieres y lo que pagarías. El precio visto lo apuntas tú: lomo no vigila tiendas.</p>
+    <p class="lead">Lo que quieres y lo que pagarías. El precio visto lo apuntas tú: MangaDõ no vigila tiendas.</p>
     ${state.wishes.length ? html`<ul class="list" style="margin-top:20px">${state.wishes.map((w) => {
     const s = state.series.find((x) => x.id === w.series_id), hit = w.target_price != null && w.seen_price != null && w.seen_price <= w.target_price;
     return html`<li>${s && w.number != null && html`<div class="mini">${spine(s, w.number, { unit: 22, height: 74, link: true })}</div>`}

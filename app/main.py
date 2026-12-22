@@ -95,7 +95,7 @@ class ConfirmIn(Body):
 
 
 def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
-    app = FastAPI(title="lomo", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="MangaDõ", docs_url=None, redoc_url=None, openapi_url=None)
     data = st.Store(folder)
     eyes = recognizer or recognizers.ManualRecognizer()
 
@@ -191,7 +191,7 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
         with data.open() as db:
             payload = {"exported_at": st.now(), "series": st.collection(db), "wishes": st.wishes(db)}
         return Response(json.dumps(payload, ensure_ascii=False, indent=1), media_type="application/json",
-                        headers={"Content-Disposition": f'attachment; filename="lomo-{date.today()}.json"'})
+                        headers={"Content-Disposition": f'attachment; filename="mangado-{date.today()}.json"'})
 
     # --- series y tomos -------------------------------------------------------------------------------------------
     @app.post("/api/series", status_code=201)
@@ -407,6 +407,6 @@ def create_app(folder: Path, recognizer=None, demo: bool = True) -> FastAPI:
 
 
 def from_env() -> FastAPI:
-    return create_app(Path(os.environ.get("LOMO_DATA", ROOT / "data")),
-                      recognizers.load(os.environ.get("LOMO_RECOGNIZER", "local")),
-                      demo=os.environ.get("LOMO_DEMO", "1") != "0")
+    return create_app(Path(os.environ.get("MANGADO_DATA", ROOT / "data")),
+                      recognizers.load(os.environ.get("MANGADO_RECOGNIZER", "local")),
+                      demo=os.environ.get("MANGADO_DEMO", "1") != "0")

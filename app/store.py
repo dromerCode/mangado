@@ -41,7 +41,7 @@ class Store:
         self.folder = Path(folder)
         self.photos = self.folder / "fotos"
         self.photos.mkdir(parents=True, exist_ok=True)
-        self.path = self.folder / "lomo.db"
+        self.path = self.folder / "mangado.db"
         with self.open() as db:
             db.executescript(SCHEMA)
 

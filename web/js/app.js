@@ -178,7 +178,7 @@ const changes = {
   },
   theme(select) {
     if (select.value) document.documentElement.dataset.theme = select.value; else delete document.documentElement.dataset.theme;
-    try { select.value ? localStorage.setItem("lomo.tema", select.value) : localStorage.removeItem("lomo.tema"); } catch { /* da igual */ }
+    try { select.value ? localStorage.setItem("mangado.tema", select.value) : localStorage.removeItem("mangado.tema"); } catch { /* da igual */ }
   },
 };
 
@@ -202,6 +202,6 @@ try {
   catalog = await api("GET", "catalogo");
   fillTitles();
 } catch {
-  view.innerHTML = String(html`<h1>No llego a lomo</h1><p class="lead">El programa no contesta. Comprueba que está arrancado y recarga.</p>`);
+  view.innerHTML = String(html`<h1>No llego a MangaDõ</h1><p class="lead">El programa no contesta. Comprueba que está arrancado y recarga.</p>`);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

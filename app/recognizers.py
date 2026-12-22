@@ -1,6 +1,6 @@
 """Quién mira la foto. Un reconocedor es cualquier clase con `name`, `reads` y `read(imagen) -> Reading`.
 
-Se elige con LOMO_RECOGNIZER:
+Se elige con MANGADO_RECOGNIZER:
   local    (por defecto) códigos de barras con zxing-cpp + texto con RapidOCR. Todo en este equipo, sin red.
   codigos  solo códigos de barras (arranca más ligero, sin cargar el OCR).
   manual   no mira nada: subes la foto y escribes tú.
@@ -17,7 +17,7 @@ from PIL import Image
 from .core import valid_isbn
 from .match import Barcode, Line, Reading, only_number, same_spine, split_number
 
-log = logging.getLogger("lomo")
+log = logging.getLogger("mangado")
 OCR_SIDE = 2600
 MAX_CLOSEUPS = 40
 
@@ -146,7 +146,7 @@ def load(choice: str):
         module, _, cls = choice.partition(":")
         return getattr(importlib.import_module(module), cls)()
     if choice not in BUILTIN:
-        raise SystemExit(f"LOMO_RECOGNIZER={choice}: usa local, codigos, manual o modulo:Clase")
+        raise SystemExit(f"MANGADO_RECOGNIZER={choice}: usa local, codigos, manual o modulo:Clase")
     order = list(BUILTIN)
     for name in order[order.index(choice):]:
         try:

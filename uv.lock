@@ -146,7 +146,7 @@ wheels = [
 ]
 
 [[package]]
-name = "lomo"
+name = "mangado"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
