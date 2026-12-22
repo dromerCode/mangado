@@ -59,7 +59,7 @@ function setStage(name, id, at) {
   if (!place) return;
   if (stage) { // la misma pantalla: se conserva tal cual, con su tomo delante
     stage.root.setAttribute("aria-label", place.getAttribute("aria-label"));
-    place.replaceWith(stage.root);
+    if (place !== stage.root) place.replaceWith(stage.root); // recolocarlo sobre sí mismo quitaría el foco
     stage.update(books);
     return;
   }
@@ -70,8 +70,11 @@ function setStage(name, id, at) {
     start,
     onMove(book) {
       lastSeries = book.s.id;
-      const now = document.getElementById("caption");
-      if (now) now.innerHTML = String(views.caption(book));
+      const now = document.getElementById("caption"), text = String(views.caption(book));
+      if (!now || now.shown === text) return;
+      const focused = now.contains(document.activeElement) && document.activeElement.dataset.do;
+      now.innerHTML = now.shown = text;
+      if (focused) now.querySelector(`[data-do="${focused}"]`)?.focus({ preventScroll: true });
     },
     onOpen: (book) => (book.home ? (location.hash = `#/serie/${book.s.id}`) : sheets.volume(book.s, book.n, false, state.today)),
   });

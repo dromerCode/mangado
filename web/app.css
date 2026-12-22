@@ -253,3 +253,4 @@ main:focus-visible { outline: 3px solid var(--ink); outline-offset: -4px }
 .top .row { gap: 4px 18px; justify-content: flex-end }
 #caption .btn { min-height: 44px }
 h1 + .row { margin-top: 14px }
+html:has(body:is([data-page=serie], [data-page=estante])) { scroll-padding-bottom: 70px }

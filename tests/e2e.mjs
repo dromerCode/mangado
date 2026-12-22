@@ -162,8 +162,17 @@ await desk.waitForFunction(() => document.querySelector('.book[tabindex="0"] .fr
 await desk.getByRole("button", { name: "Editar" }).click();
 await desk.getByRole("button", { name: "Elegir portadas" }).click();
 await desk.locator(".options button", { hasText: "Tatsuki Fujimoto" }).click();
+await desk.waitForFunction(() => !document.querySelector("dialog[open]"));
+await current().focus();
 await desk.waitForFunction(old => document.querySelector('.book[tabindex="0"] .front').style.backgroundImage === old, original, { timeout: 9000 });
 assert.match(await label(), /^Tomo 7/, "la portada llega sin mover el carrusel");
+assert.ok(await current().evaluate(el => el === document.activeElement), "ni quitar el foco");
+await desk.getByRole("button", { name: "Ver tomo" }).focus();
+await desk.keyboard.press("ArrowRight");
+await desk.waitForFunction(() => /Man 8$/.test(document.querySelector("#caption h1").innerText));
+assert.equal(await desk.evaluate(() => document.activeElement.dataset.do), "volume");
+await desk.keyboard.press("ArrowLeft");
+await desk.waitForFunction(() => /Man 7$/.test(document.querySelector("#caption h1").innerText));
 assert.deepEqual(await desk.evaluate(() => [again, scrollY]), [0, 0]);
 
 await go("pendiente", desk);
@@ -431,6 +440,16 @@ await page.getByRole("link", { name: /onerror/ }).tap();
 await page.waitForSelector(".stage.on");
 assert.equal(await page.locator("main img[src=x]").count(), 0);
 assert.match(await text("#caption h1"), /<img src=x/);
+
+step("deslizar con el dedo pasa los tomos");
+await page.waitForTimeout(1200);
+const zone = await page.locator(".stage").boundingBox(), touch = await phone.newCDPSession(page), y = zone.y + zone.height / 2;
+const finger = (type, x) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: x == null ? [] : [{ x, y }] });
+await finger("touchStart", 250);
+for (const x of [240, 225, 210, 195, 185]) await finger("touchMove", x);
+await finger("touchEnd");
+await page.waitForFunction(() => / 2$/.test(document.querySelector("#caption h1").innerText));
+assert.equal(await page.locator("dialog[open]").count(), 0);
 
 assert.deepEqual(errors, []);
 await browser.close();
