@@ -1,0 +1,93 @@
+/* El gato, pieza a pieza. Cada una va a su ritmo para que nunca repita la misma postura. Dibujo y gestos: js/cat.js */
+.cat { --x: 0; --y: 0 }
+.cat :is(g, path) { transform-box: view-box }
+.ledge .cat { cursor: pointer; -webkit-tap-highlight-color: transparent }
+.whole { transform-origin: 70px 52px }
+
+.tail { animation: sway 3.4s ease-in-out infinite }
+.tail.curled { animation: curl 4.2s ease-in-out infinite }
+@keyframes sway {
+  0%, 100% { d: path("M94 37C113 36 109 9 122 10c8 0 13 14 18 0") }
+  30% { d: path("M94 37C117 41 114 17 125 15c7-1 9 8 14-6") }
+  65% { d: path("M94 37C108 31 103 4 116 4c9 0 13 17 20 9") }
+}
+@keyframes curl { 50% { d: path("M94 37Q120 45 133 34C145 17 114 8 121 22") } }
+
+.body { transform-origin: 75px 44px; animation: breathe 3.6s ease-in-out infinite }
+@keyframes breathe { 50% { transform: scale(1.012, 1.05) } }
+
+.face { transform-origin: 50px 42px; transform: translate(calc(var(--x) * 1px), calc(var(--y) * .8px)) rotate(calc(var(--x) * 4deg)); transition: transform .25s ease-out }
+.pupils { transform: translate(calc(var(--x) * 2.3px), calc(var(--y) * 2.2px)); transition: transform .12s ease-out }
+.open { transform-origin: 48px 31px; animation: blink 5.3s infinite }
+@keyframes blink { 0%, 44%, 47%, 90%, 93%, 96%, 100% { transform: none } 45.5%, 91.5%, 94.5% { transform: scaleY(.08) } }
+.shut { visibility: hidden }
+.cat:is(.resting, .dozing, .happy, [data-scene=lectura]) .open { visibility: hidden }
+.cat:is(.resting, .dozing, .happy, [data-scene=lectura]) .shut { visibility: visible }
+
+.ear { transform-origin: 38px 22px; animation: flick 7.1s infinite }
+.ear.right { transform-origin: 59px 21px; animation-duration: 9.7s; animation-delay: -4s }
+@keyframes flick { 0%, 86%, 90%, 94%, 100% { transform: none } 88% { transform: rotate(-13deg) } 92% { transform: rotate(-9deg) } }
+
+/* La zarpa y el juguete comparten reloj: el golpe llega justo cuando se mueve. */
+.paw { transform-origin: 37px 40px }
+.paw.back { transform-origin: 59px 41px }
+.toy ~ .whole .paw:not(.back) { animation: bat 4.8s ease-in-out infinite }
+.toy { transform-origin: 12px 44px; animation: knocked 4.8s ease-out infinite }
+@keyframes bat { 0%, 56%, 78%, 100% { transform: none } 61% { transform: rotate(38deg) } 65% { transform: rotate(82deg) } 69% { transform: rotate(48deg) } 73% { transform: rotate(80deg) } }
+@keyframes knocked { 0%, 64%, 94%, 100% { transform: none } 67% { transform: rotate(-13deg) } 71% { transform: rotate(7deg) } 75% { transform: rotate(-10deg) } 81% { transform: rotate(5deg) } 87% { transform: rotate(-2deg) } }
+[data-scene=anadir] .toy { transform-origin: 12px 29px; animation-name: spun }
+@keyframes spun { 0%, 64% { transform: none } 80%, 100% { transform: rotate(-180deg) } }
+[data-scene=deseos] .toy { transform-origin: 13px 20px; animation-name: tossed }
+@keyframes tossed { 0%, 64%, 92%, 100% { transform: none } 74% { transform: translateY(-9px) rotate(-72deg) } 84% { transform: translateY(1px) rotate(-144deg) } 84.1% { transform: translateY(1px) } }
+[data-scene=tienda] .toy { transform-origin: 12px 16px }
+.spark { animation: twinkle 2.4s ease-in-out infinite }
+.spark.late { animation-delay: -1.2s }
+@keyframes twinkle { 50% { opacity: .15 } }
+
+.bar { transform-origin: 0 44px; animation: grow 4.8s ease-in-out infinite }
+.bar:nth-child(2) { animation-delay: -1.7s }
+.bar:nth-child(3) { animation-delay: -3.1s }
+@keyframes grow { 50% { transform: scaleY(.55) } }
+[data-scene=datos] :is(.toy, .paw:not(.back)), [data-scene] .toy:has(:is(.leaf, .laser)), [data-scene=lectura] .paw:not(.back) { animation: none !important }
+
+.leaf { transform-origin: 14px 34px; animation: turn 4.8s ease-in-out infinite }
+@keyframes turn { 0%, 55% { transform: none } 85%, 100% { transform: scaleX(-1) } }
+[data-scene=lectura] .face { animation: nod 4.8s ease-in-out infinite }
+@keyframes nod { 60% { transform: rotate(-7deg) } }
+
+.laser { animation: sweep 2.6s ease-in-out infinite }
+@keyframes sweep { 0%, 100% { transform: translateY(-9px) } 50% { transform: translateY(9px) } }
+[data-scene=escanear] .pupils { animation: follow 2.6s ease-in-out infinite }
+@keyframes follow { 0%, 100% { transform: translate(-2.2px, -2px) } 50% { transform: translate(-2.2px, 2.4px) } }
+
+.zeds { visibility: hidden }
+.cat:is(.resting, .dozing) .zeds { visibility: visible }
+.zeds path { animation: drift 3.2s ease-in infinite }
+.zeds path + path { animation-delay: -1.6s }
+@keyframes drift { 0% { transform: translate(6px, 7px); opacity: 0 } 30%, 60% { opacity: 1 } 100% { transform: translate(-3px, -7px); opacity: 0 } }
+.cat.resting .face, .cat.dozing .face { transform: translateY(3px) rotate(-5deg); transition-duration: .8s }
+.cat.dozing :is(.toy, .paw) { animation-play-state: paused }
+.cat.dozing .tail { animation-duration: 6.8s }
+
+/* Gestos */
+.heart { opacity: 0; transform-origin: 48px 0 }
+.arriving { animation: walk-in .9s cubic-bezier(.25, .7, .4, 1) backwards }
+.arriving .whole { animation: trot .225s ease-in-out 4 }
+.cat.arriving .whole .paw { animation: step .225s ease-in-out 4 alternate }
+.cat.arriving .whole .paw.back { animation-direction: alternate-reverse }
+.arriving .toy { opacity: 0 }
+.toy { transition: opacity .25s }
+/* Sale de donde acaba la línea. Si asomara por fuera de la pantalla, el móvil ensancharía la página y movería la barra de abajo. */
+.ledge { overflow-x: clip }
+@keyframes walk-in { from { transform: translateX(104%) } }
+:not(.ledge) > .arriving { animation-name: walk-near }
+@keyframes walk-near { from { transform: translateX(35%); opacity: 0 } }
+@keyframes trot { 50% { transform: translateY(-2.5px) rotate(-1.5deg) } }
+@keyframes step { from { transform: rotate(26deg) } to { transform: rotate(-26deg) } }
+
+.happy .whole { animation: leap .62s ease-in-out }
+.happy .tail { animation-duration: .5s }
+.happy .heart { animation: love 1.3s ease-out }
+@keyframes leap { 0%, 100% { transform: none } 18% { transform: scale(1.07, .82) } 48% { transform: translateY(-17px) scale(.96, 1.07) } 78% { transform: scale(1.05, .88) } }
+@keyframes love { 0% { opacity: 0; transform: scale(.2) } 30% { opacity: 1; transform: translateY(-15px) scale(1.15) } 70% { opacity: 1; transform: translateY(-17px) } 100% { opacity: 0; transform: translateY(-24px) } }
+.startled .whole { animation: leap .4s ease-out }

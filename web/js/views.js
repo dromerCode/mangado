@@ -2,7 +2,8 @@
 import { day, daysTo, euros, html, longDay, month, plural, ranges, raw } from "./lib.js";
 import { look, seriesBooks, titleSize, volumeBooks } from "./books.js";
 import { STATUS, finder, form } from "./adding.js";
-import { ICONS, cat, heading, scanGuide, demoTag, field, thumb } from "./parts.js";
+import { cat } from "./cat.js";
+import { ICONS, heading, scanGuide, demoTag, field, thumb } from "./parts.js";
 import { labels, readingSummary } from "./reading.js";
 import { byISBN } from "./isbn.js";
 import { plain, search, verdict } from "./search.js";

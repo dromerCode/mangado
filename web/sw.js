@@ -2,11 +2,11 @@
 const CACHE = "mangado-10";
 const COVERS = "mangado-portadas", MOST = 1500; // las portadas no cambian nunca: sobreviven a las actualizaciones
 const shell = [
-  "/", "/app.css", "/books.css", "/manifest.webmanifest",
-  ...["bricolage-grotesque", "hanken-grotesk"].flatMap(name => [`/fonts/${name}-latin-wght-normal.woff2`, `/fonts/LICENSE-${name}.txt`]),
-  ...["theme", "app", "lib", "adding", "scan", "isbn", "books", "stage", "parts", "reading", "search", "sheets", "spine", "views"].map(name => `/js/${name}.js`),
+  "/", "/app.css", "/books.css", "/cat.css", "/manifest.webmanifest",
+  ...["mochiy-pop-one", "m-plus-rounded-1c"].map(name => `/fonts/LICENSE-${name}.txt`),
+  ...["theme", "app", "cat", "lib", "adding", "scan", "isbn", "books", "stage", "parts", "reading", "search", "sheets", "spine", "views"].map(name => `/js/${name}.js`),
   ...["icon.svg", "icon-180.png", "icon-192.png", "icon-512.png", "maskable-512.png"].map(name => `/icons/${name}`),
-  ...["zen-maru-gothic-latin-500", "zen-maru-gothic-latin-700", "zen-maru-gothic-latin-900",
+  ...["mochiy-pop-one-latin-400", "m-plus-rounded-1c-latin-500", "m-plus-rounded-1c-latin-800", "zen-maru-gothic-latin-500", "zen-maru-gothic-latin-700", "zen-maru-gothic-latin-900",
     "kaisei-decol-latin-700", "dela-gothic-one-latin-400", "shippori-mincho-b1-latin-800",
     "potta-one-latin-400", "yusei-magic-latin-400"].map(name => `/fonts/${name}-normal.woff2`),
 ];

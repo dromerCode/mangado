@@ -1,7 +1,8 @@
 // Hojas que suben desde abajo: un tomo, editar serie, un deseo.
 import { labels } from "./reading.js";
 import { html, longDay, raw } from "./lib.js";
-import { ICONS, cat, field } from "./parts.js";
+import { cat } from "./cat.js";
+import { ICONS, field } from "./parts.js";
 import { COLORS, FONTS, MOTIFS, artwork, lookOf } from "./spine.js";
 
 const sheet = document.getElementById("sheet");

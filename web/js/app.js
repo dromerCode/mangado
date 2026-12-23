@@ -1,6 +1,7 @@
 // Estado, rutas y acciones. Tras cada cambio se vuelve a pedir el estado entero: es pequeño y así no hay dos verdades.
 import { api, blocked, readOnly, html, number, plural, ranges, toast } from "./lib.js";
 import { tabs } from "./parts.js";
+import * as cat from "./cat.js";
 import * as adding from "./adding.js";
 import { ghosts, seriesBooks, volumeBooks } from "./books.js";
 import { mount } from "./stage.js";
@@ -106,6 +107,7 @@ function onCode(code) {
   void $("eye").offsetWidth; // para que el destello se repita
   $("eye").classList.add("hit");
   text.textContent = "Leído. Mirando cuál es…";
+  cat.cheer();
   scans = [scan.fresh(code), ...scans];
   drawScans();
   lookUp(code);
@@ -293,6 +295,7 @@ async function go() {
   if (name === "anadir") asked = { text: "", options: [], chosen: undefined };
   const paint = async () => {
     await draw();
+    cat.arrive();
     if (name !== "tienda") {
       const heading = view.querySelector("h1") || view;
       heading.tabIndex = -1;
@@ -383,7 +386,7 @@ const actions = {
     return run(() => api("PUT", `series/${series}/portadas`, id ? { id, original, lang } : { id: null }), id ? "Bajando las portadas" : "Sin portadas");
   },
   "cover-drop": (el) => run(() => api("DELETE", `series/${el.dataset.series}/tomos/${el.dataset.n}/portada`), "Foto quitada"),
-  own: (el) => { const s = seriesOf(el), n = Number(el.dataset.n); return run(() => own(s.id, n, true), `${s.title} ${n}, a la estantería`, () => own(s.id, n, false)); },
+  own: (el) => { const s = seriesOf(el), n = Number(el.dataset.n); return run(() => own(s.id, n, true), `${s.title} ${n}, a la estantería`, () => own(s.id, n, false)).then((done) => done && cat.cheer()); },
   return: el => run(() => api("DELETE", `series/${el.dataset.series}/tomos/${el.dataset.n}/prestamo`), "Tomo devuelto"),
   disown: (el) => { const s = seriesOf(el), n = Number(el.dataset.n); return run(() => own(s.id, n, false), `${s.title} ${n} fuera de la estantería`, () => own(s.id, n, true)); },
   dismiss: (el) => { const path = `series/${el.dataset.series}/tomos/${el.dataset.n}`; return run(() => api("PATCH", path, { dismissed: true }), "Aviso quitado. Sigue en Huecos", () => api("PATCH", path, { dismissed: false })); },
@@ -714,8 +717,10 @@ document.addEventListener("visibilitychange", () => { // con la app detrás, la 
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && ["", "estante", "pendiente", "prestados", "lectura"].includes(route()[0]) && !document.getElementById("sheet").open) refresh().catch(() => {}); });
 
+cat.wake();
 try {
   await refresh();
+  cat.arrive();
   catalog = await api("GET", "catalogo").catch(() => []);
   fillTitles();
 } catch {
