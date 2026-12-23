@@ -47,6 +47,10 @@ class FakeSource:
         self._call("search", title)
         return [o for options in self.library.values() for o in options if key(title) in {key(n) for n in o.names}]
 
+    def look(self, text):
+        self._call("look", text)
+        return [o for options in self.library.values() for o in options if any(key(text) in key(n) for n in o.names)]
+
     def volumes(self, source):
         self._call("volumes", source)
         return self.covers.get(source, {})

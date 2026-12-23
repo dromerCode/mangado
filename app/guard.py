@@ -80,6 +80,8 @@ class Guard:
                     out["Cache-Control"] = "no-store"
                 elif path.startswith("/api/portadas/") and message["status"] == 200:  # el nombre es la huella: no cambia nunca
                     out["Cache-Control"] = "private, max-age=31536000, immutable"
+                elif path.startswith("/api/buscar/") and message["status"] == 200:
+                    out["Cache-Control"] = "private, max-age=86400"
                 elif not path.startswith("/fonts/"):
                     out["Cache-Control"] = "no-cache"
             await send(message)

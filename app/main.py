@@ -12,9 +12,9 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import Body as Payload, Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi import Body as Payload, Depends, FastAPI, Form, HTTPException, Path as InPath, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -44,6 +44,12 @@ class Look(Body):
     font: int | None = Field(None, ge=0, le=99)
 
 
+class CoverSourceIn(Body):
+    id: str | None = Field(None, pattern=f"^{cv.UUID.pattern}$")
+    original: str = Field("", max_length=300)
+    lang: str = Field("ja", max_length=10, pattern=r"^[a-z-]+$")
+
+
 class SeriesIn(Body):
     title: str = Field(min_length=1, max_length=200)
     author: str = Field("", max_length=200)
@@ -54,6 +60,7 @@ class SeriesIn(Body):
     follow: bool = True
     look: Look = Look()
     numbers: str = Field("", max_length=400)
+    cover: CoverSourceIn | None = None
 
 
 class SeriesPatch(Body):
@@ -114,12 +121,6 @@ class FirstLoad(Body):
     photo_id: str | None = None
     items: list[ConfirmItem] = Field(default_factory=list, max_length=200)
     review: str | None = None
-
-
-class CoverSourceIn(Body):
-    id: str | None = Field(None, pattern=f"^{cv.UUID.pattern}$")
-    original: str = Field("", max_length=300)
-    lang: str = Field("ja", max_length=10, pattern=r"^[a-z-]+$")
 
 
 class ConfirmIn(Body):
@@ -314,13 +315,15 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
             existing = real_twin(db, body.title)
             if existing:
                 fail(f"Ya tienes «{existing['title']}». Añade los tomos desde su ficha", 409)
-            fields = body.model_dump(exclude={"numbers", "look"})
+            fields = body.model_dump(exclude={"numbers", "look", "cover"})
             known = next((c for c in CATALOG if squash(c["title"]) == squash(body.title)), None)
             if known:
                 fields["alt"] = known["alt"]
                 fields["author"] = fields["author"] or known["author"]
             sid = st.add_series(db, look=body.look.model_dump(exclude_none=True), **fields)
             st.set_owned(db, sid, numbers, True, date.today().isoformat())
+            if body.cover and body.cover.id:  # la ha elegido al buscarla: no hay que adivinarla
+                art.pick(db, titled(db, sid), body.cover.id, body.cover.original, body.cover.lang)
             return {"id": sid}
 
     @app.patch("/api/series/{series_id}")
@@ -437,6 +440,37 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
             for key, value in fields.items():
                 db.execute(f"UPDATE volumes SET {key}=? WHERE series_id=? AND number=?", (value, series_id, number))
         return {"ok": True}
+
+    # --- buscar para añadir ---------------------------------------------------------------------------------------
+    def need_source():
+        if not art.source:
+            fail("La búsqueda de portadas está apagada", 409)
+
+    @app.get("/api/buscar")
+    def look_up(q: Annotated[str, Query(min_length=1, max_length=200, pattern=r"\S")]):
+        need_source()
+        try:
+            found = art.look(q.strip())
+        except cv.SourceError:
+            fail("MangaDex no contesta. Puedes apuntarla a mano", 503)
+        with data.open() as db:
+            mine = {r["source_id"]: r["id"] for r in db.execute(
+                "SELECT c.source_id, s.id FROM cover_sources c JOIN series s ON s.id = c.series_id WHERE s.deleted_at IS NULL AND NOT s.demo")}
+            for option in found:
+                same = twin(db, option["title"])
+                option["series_id"] = mine.get(option["id"]) or (same["id"] if same and not same["demo"] else None)
+        return found
+
+    @app.get("/api/buscar/{source_id}/{file}")
+    def look_up_thumb(source_id: Annotated[str, InPath(pattern=f"^{cv.UUID.pattern}$")], file: str):
+        need_source()
+        if not cv.FILE.fullmatch(file):
+            fail("Esa portada no está", 404)
+        try:
+            body = art.thumb(source_id, file)
+        except cv.SourceError:
+            fail("MangaDex no contesta", 503)
+        return Response(body, media_type="image/webp") if body else fail("Esa portada no está", 404)
 
     # --- portadas -------------------------------------------------------------------------------------------------
     @app.get("/api/portadas/{name}")

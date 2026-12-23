@@ -391,3 +391,84 @@ def test_a_la_semana_se_mira_si_ya_ha_salido_la_portada(tmp_path, api, web):
     with sqlite3.connect(tmp_path / "mangado.db") as db:
         db.execute("UPDATE cover_sources SET checked_at='2020-01-01T00:00:00'")
     assert pull(api) == 1
+
+
+# --- buscar para añadir ---------------------------------------------------------------------------------------------
+def test_buscar_para_anadir_pone_delante_la_que_mas_se_parece():
+    club, color, good = option(1, "Akira Club"), option(2, "Akira (Official Colored)"), option(3, "Akira")
+    other = option(4, "Otra cosa")
+    assert [o.id for o in covers.ranked([other, color, club, good], "akira")] == [good.id, club.id, color.id, other.id]
+
+
+def test_el_titulo_para_apuntar_es_el_que_conoces():
+    frieren = option(title="Sousou no Frieren", author="Yamada Kanehito", names=["Sousou no Frieren", "Frieren: Beyond Journey's End"])
+    assert covers.friendly(frieren, "frier") == "Frieren"
+    assert covers.friendly(option(title="Kusuri", names=["Kusuri", "The Apothecary"], spanish="La boticaria"), "apot") == "La boticaria"
+    assert covers.friendly(option(title="Kusuri", names=["Kusuri", "The Apothecary"], spanish="La boticaria"), "the apothecary") == "The Apothecary"
+    assert covers.friendly(option(title="Kusuri", names=["Kusuri"]), "kus") == "Kusuri"
+    assert covers.friendly(frieren, "sousou no frieren") == "Sousou no Frieren"
+    # Mismo nombre que una del catálogo, pero de otra persona: no es esa.
+    assert covers.friendly(option(title="Sousou no Frieren", author="Otra Persona"), "sousou") == "Sousou no Frieren"
+
+
+def test_buscar_en_mangadex_salta_los_fanzines():
+    source, web = dex({"data": []})
+    source.look("frieren")
+    assert web.urls[0].count("excludedTags") == 2 and "title=frieren" in web.urls[0]
+
+
+def test_buscar_para_anadir(api, web):
+    r = api.get("/api/buscar", params={"q": " Akira "})
+    assert r.json() == [{"id": source_id("Akira"), "title": "Akira", "original": "アキラ", "author": "Katsuhiro Otomo", "year": 2000,
+                         "lang": "ja", "file": "1.jpg", "series_id": None}]
+    assert web.calls == [("look", "Akira")]
+    assert api.get("/api/buscar", params={"q": "zzz"}).json() == []
+
+
+def test_buscar_dice_cual_tienes_ya(api, web):
+    by_name = add(api)
+    by_source = add(api, title="La mía", author="", cover={"id": source_id("Nana"), "original": "ナナ", "lang": "ja"})
+    assert api.get("/api/buscar", params={"q": "akira"}).json()[0]["series_id"] == by_name
+    assert api.get("/api/buscar", params={"q": "nana"}).json()[0]["series_id"] == by_source
+    api.delete(f"/api/series/{by_source}")
+    assert api.get("/api/buscar", params={"q": "nana"}).json()[0]["series_id"] is None
+
+
+def test_buscar_no_cuenta_ni_toca_el_ejemplo(tmp_path, web):
+    api = TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=True, covers=web))
+    before = len(api.get("/api/estado").json()["series"])
+    assert api.get("/api/buscar", params={"q": "akira"}).json()[0]["series_id"] is None
+    assert len(api.get("/api/estado").json()["series"]) == before
+
+
+def test_buscar_con_fallos(tmp_path, api, web):
+    assert api.get("/api/buscar", params={"q": ""}).status_code == 422
+    assert api.get("/api/buscar", params={"q": "  "}).status_code == 422
+    assert api.get("/api/buscar", params={"q": "x" * 201}).status_code == 422
+    web.down = True
+    assert api.get("/api/buscar", params={"q": "akira"}).status_code == 503
+    assert api.get(f"/api/buscar/{source_id('Akira')}/1.jpg").status_code == 503
+    off = TestClient(base_url="http://localhost", app=create_app(tmp_path / "off", demo=False))
+    assert off.get("/api/buscar", params={"q": "akira"}).status_code == 409
+    assert off.get(f"/api/buscar/{source_id('Akira')}/1.jpg").status_code == 409
+
+
+def test_miniatura_de_la_busqueda(api, web):
+    r = api.get(f"/api/buscar/{source_id('Akira')}/1.jpg")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/webp" and "max-age" in r.headers["cache-control"]
+    assert web.calls == [("image", source_id("Akira"), "1.jpg", 256)]
+    web.broken.add("2.jpg")
+    assert api.get(f"/api/buscar/{source_id('Akira')}/2.jpg").status_code == 404
+    web.calls.clear()
+    for bad in ("no-es-un-id/1.jpg", f"{source_id('Akira')}/1.svg", f"{source_id('Akira')}/..%2f1.jpg", f"{source_id('Akira')}/a?b.jpg"):
+        assert api.get(f"/api/buscar/{bad}").status_code in (404, 422)
+    assert web.calls == []
+
+
+def test_apuntar_con_la_portada_elegida(api, web):
+    sid = add(api, title="Mi Akira", author="Quien sea", numbers="1-2", cover={"id": source_id("Akira"), "original": "アキラ", "lang": "ja"})
+    assert pull(api) == 2
+    s = only(api)
+    assert (s["id"], s["original"], s["cover_state"], sorted(s["covers"])) == (sid, "アキラ", "lista", ["1", "2"])
+    assert not asked(web, "search")
+    assert api.post("/api/series", json={"title": "Otra", "cover": {"id": "../x"}}).status_code == 422

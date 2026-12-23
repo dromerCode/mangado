@@ -36,6 +36,7 @@ RATIOS = (.55, .85)  # ancho entre alto; una foto fuera de esto se recorta por e
 CATALOG = json.loads((Path(__file__).parent / "catalog.json").read_text("utf-8"))
 IMAGE = re.compile(r"[0-9a-f]{16}")
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+SKIP = ("b13b2a48-c720-44a9-9c77-39c9979373fb", "7b2ce280-79ef-4c09-9b58-12b7c23a9b78")  # fanzines y coloreadas por fans
 FILE = re.compile(r"[\w-]+(\.[\w-]+)*\.(jpg|jpeg|png|webp|gif)", re.I)
 
 
@@ -54,6 +55,7 @@ class Option:
     lang: str
     cover: str | None
     names: list[str] = field(default_factory=list)
+    spanish: str = ""
 
 
 def fetch(url: str) -> bytes:
@@ -79,13 +81,23 @@ class MangaDex:
         found: dict[str, Option] = {}
         try:
             for name in dict.fromkeys([title, *alt[:3]]):
-                reply = self._ask("/manga", [("title", name), ("limit", 10), ("order[relevance]", "desc"),
-                                             ("includes[]", "author"), ("includes[]", "artist"), ("includes[]", "cover_art")])
-                for row in reply["data"]:
-                    found.setdefault(row["id"], self._option(row))
+                for option in self._find(name):
+                    found.setdefault(option.id, option)
         except (KeyError, TypeError, AttributeError, ValueError) as error:
             raise SourceError("No se entiende la respuesta de MangaDex") from error
         return list(found.values())
+
+    def look(self, text: str) -> list[Option]:
+        """Para buscar mientras se escribe: una sola pregunta y sin lo hecho por fans."""
+        try:
+            return self._find(text, [("excludedTags[]", tag) for tag in SKIP], 40)
+        except (KeyError, TypeError, AttributeError, ValueError) as error:
+            raise SourceError("No se entiende la respuesta de MangaDex") from error
+
+    def _find(self, name: str, extra: list[tuple] = (), limit: int = 10) -> list[Option]:
+        reply = self._ask("/manga", [("title", name), ("limit", limit), ("order[relevance]", "desc"),
+                                     ("includes[]", "author"), ("includes[]", "artist"), ("includes[]", "cover_art"), *extra])
+        return [self._option(row) for row in reply["data"]]
 
     @staticmethod
     def _option(row: dict) -> Option:
@@ -96,6 +108,7 @@ class MangaDex:
         lang = about.get("originalLanguage") or "ja"
         return Option(id=row["id"], title=pairs[0][1], names=[name for _, name in pairs], lang=lang, year=about.get("year"),
                       original=next((name for key, name in pairs if key == lang), ""),
+                      spanish=next((name for wanted in ("es", "es-la") for key, name in pairs if key == wanted), ""),
                       author=", ".join(people), cover=next((extra["fileName"] for kind, extra in related if kind == "cover_art" and extra), None))
 
     def volumes(self, source_id: str) -> dict[int, dict[str, str]]:
@@ -146,6 +159,27 @@ def matching(options: list[Option], title: str, alt: list[str], author: str) -> 
     if author:
         return [o for o in named if _words(author) & _words(o.author)]
     return named if len(named) == 1 else []
+
+
+def ranked(options: list[Option], text: str) -> list[Option]:
+    """La que se llama así, las que empiezan así y el resto. A igualdad, el nombre más corto: la serie antes que sus derivados."""
+    wanted = key(text)
+
+    def place(option: Option) -> tuple[int, int]:
+        names = [key(name) for name in option.names]
+        for level, fits in enumerate((lambda n: n == wanted, lambda n: n.startswith(wanted), lambda n: wanted in n)):
+            if lengths := [len(n) for n in names if fits(n)]:
+                return level, min(lengths)
+        return 3, 0
+    return sorted(options, key=place)
+
+
+def friendly(option: Option, text: str) -> str:
+    """El título con el que la apuntarías: el que has escrito, el del catálogo de la app, el español o el de MangaDex."""
+    names = {key(name) for name in option.names}
+    known = next((title for title, alt, author in CATALOG if names & {key(n) for n in [title, *alt]} and _words(author) & _words(option.author)), "")
+    typed = next((name for name in option.names if key(name) == key(text)), "")
+    return typed or known or option.spanish or option.title
 
 
 def language(volumes: dict[int, dict[str, str]], owned: list[int], original: str) -> str:
@@ -390,6 +424,15 @@ class Covers:
             out.append({"id": option.id, "title": option.title, "original": option.original, "author": option.author,
                         "year": option.year, "lang": option.lang, "thumb": thumb})
         return out
+
+    def look(self, text: str) -> list[dict]:
+        """Series que se parecen a lo que se está escribiendo, para apuntarlas. Las miniaturas van aparte: así salen antes los títulos."""
+        return [{"id": o.id, "title": friendly(o, text), "original": o.original, "author": o.author, "year": o.year, "lang": o.lang,
+                 "file": o.cover if o.cover and FILE.fullmatch(o.cover) else None} for o in ranked(self.source.look(text), text)[:8]]
+
+    def thumb(self, source_id: str, file: str) -> bytes | None:
+        image = decode(self.source.image(source_id, file, 256))
+        return prepare(image)[0] if image else None
 
     def pick(self, db, series: dict, source_id: str | None, original: str, lang: str) -> None:
         self._point(db, series["id"], source_id, "lista" if source_id else "ninguna", query=query_of(series), manual=1, original=original, origin=lang)
