@@ -57,7 +57,7 @@ def _score(text: str, name: str) -> float:
     score = fuzz.ratio(text, name)
     if len(name) >= 6 and len(text) > len(name):
         score = max(score, fuzz.partial_ratio(name, text) * 0.95)
-    elif len(text) >= 6 and len(text) >= 0.75 * len(name):
+    elif len(text) >= 8 and len(text) >= 0.75 * len(name):  # más corto se parece a cualquiera: «Takopi» no es «Wotakoi»
         score = max(score, fuzz.partial_ratio(text, name) * 0.9)
     return score
 

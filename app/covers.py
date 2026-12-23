@@ -430,6 +430,20 @@ class Covers:
         return [{"id": o.id, "title": friendly(o, text), "original": o.original, "author": o.author, "year": o.year, "lang": o.lang,
                  "file": o.cover if o.cover and FILE.fullmatch(o.cover) else None} for o in ranked(self.source.look(text), text)[:8]]
 
+    def guess(self, title: str, author: str) -> dict | None:
+        """La serie que se llama justo así, para enseñarla al escanear. Si hay varias, mejor la del mismo autor."""
+        def his(option: Option) -> bool:
+            return bool(author) and (bool(_words(author) & _words(option.author)) or key(author) == key(option.author))
+
+        named = [o for o in ranked(self.source.look(title), title) if key(title) in {key(name) for name in o.names}]
+        if not named and author:  # MangaDex la llama de otra forma: se busca por la última palabra y decide el autor
+            named = [o for o in ranked(self.source.look(word), word) if his(o)] if (word := title.split()[-1]) else []
+        if not named:
+            return None
+        o = min(named, key=lambda option: (bool(author) and not his(option), title.lower() not in {name.lower() for name in option.names}))
+        return {"id": o.id, "title": next((n for n in o.names if key(n) == key(title)), o.title), "original": o.original, "author": o.author, "lang": o.lang,
+                "file": o.cover if o.cover and FILE.fullmatch(o.cover) else None}
+
     def thumb(self, source_id: str, file: str) -> bytes | None:
         image = decode(self.source.image(source_id, file, 256))
         return prepare(image)[0] if image else None

@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import core, covers as cv, kavita, recognizers, store as st, transfer
+from . import codes, core, covers as cv, kavita, recognizers, store as st, transfer
 from .backups import KEEP, BackupError, Backups
 from .guard import Guard
 from .match import build_proposals, squash
@@ -114,6 +114,8 @@ class ConfirmItem(Body):
     location: str = Field("", max_length=100)
     numbers: str = Field(min_length=1, max_length=400)
     isbn: str | None = Field(None, max_length=20)
+    publisher: str = Field("", max_length=100)
+    cover: CoverSourceIn | None = None
 
 
 class FirstLoad(Body):
@@ -127,12 +129,13 @@ class ConfirmIn(Body):
     items: list[ConfirmItem] = Field(min_length=1, max_length=200)
 
 
-def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEEP, hosts=(), covers=None) -> FastAPI:
+def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEEP, hosts=(), covers=None, books=None) -> FastAPI:
     if folder.resolve().is_relative_to((ROOT / "web").resolve()):
         raise ValueError("La carpeta de datos no puede estar bajo la interfaz pública")
     data = st.Store(folder)
     copies = Backups(folder, keep)
     art = cv.Covers(data, covers)
+    seen_codes: dict[str, dict | None] = {}  # lo que ya se ha preguntado fuera desde que arrancó
 
     @asynccontextmanager
     async def lifespan(_):
@@ -472,6 +475,46 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
             fail("MangaDex no contesta", 503)
         return Response(body, media_type="image/webp") if body else fail("Esa portada no está", 404)
 
+    # --- códigos de barras ----------------------------------------------------------------------------------------
+    @app.get("/api/codigo/{isbn}")
+    def read_code(isbn: str):
+        """Qué tomo es: primero lo que ya sabes tú; si no, los catálogos. Sin título, es que no lo conoce nadie."""
+        if not core.valid_isbn(isbn) or not isbn.isdigit():
+            fail("Ese código no es de un libro")
+        with data.open() as db:
+            row = db.execute("SELECT v.number, v.owned, s.id, s.title, s.author, s.publisher FROM volumes v JOIN series s ON s.id = v.series_id "
+                             "WHERE v.isbn=? AND s.deleted_at IS NULL AND NOT s.demo", (isbn,)).fetchone()
+        if row:
+            return {"isbn": isbn, "series_id": row["id"], "title": row["title"], "number": row["number"], "owned": bool(row["owned"]),
+                    "author": row["author"], "publisher": row["publisher"], "cover": None}
+        if isbn not in seen_codes and books:
+            try:
+                seen_codes[isbn] = books.find(isbn)
+            except cv.SourceError:
+                fail("Los catálogos de libros no contestan. Escríbelo tú o prueba en un rato", 503)
+        found, cover = seen_codes.get(isbn), None
+        if not found:
+            return {"isbn": isbn, "series_id": None, "title": "", "number": None, "owned": False, "author": "", "publisher": "", "cover": None}
+        if art.source:
+            try:
+                cover = art.guess(found["title"], found["author"])
+            except cv.SourceError:
+                pass  # sin portada se apunta igual
+        title = codes.tidy(found["title"], cover["title"]) if cover else found["title"]
+        with data.open() as db:
+            same = twin(db, title) or twin(db, found["title"])
+            same = same if same and not same["demo"] else None
+            owned = bool(same and found["number"] is not None and db.execute(
+                "SELECT 1 FROM volumes WHERE series_id=? AND number=? AND owned=1", (same["id"], found["number"])).fetchone())
+        return {"isbn": isbn, "series_id": same["id"] if same else None, "title": same["title"] if same else title, "number": found["number"], "owned": owned,
+                "author": found["author"] or (cover["author"] if cover else ""), "publisher": found["publisher"], "cover": cover}
+
+    @app.post("/api/escaneo", status_code=201)
+    def save_codes(body: ConfirmIn):
+        with data.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            return {"added": insert_items(db, body)}
+
     # --- portadas -------------------------------------------------------------------------------------------------
     @app.get("/api/portadas/{name}")
     def cover_file(name: str):
@@ -633,7 +676,7 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
         path.unlink(missing_ok=True)
         return {"ok": True}
 
-    def insert_photo(db, body):
+    def insert_items(db, body):
         added = 0
         for item in body.items:
             numbers, isbn = parse(item.numbers), clean_isbn(item.isbn)
@@ -646,7 +689,9 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
                 known = next((c for c in CATALOG if squash(c["title"]) == squash(item.title)), None)
                 sid = existing["id"] if existing else st.add_series(
                     db, item.title, author=item.author or (known["author"] if known else ""), location=item.location,
-                    alt=known["alt"] if known else ())
+                    alt=known["alt"] if known else (), publisher=item.publisher)
+                if not existing and item.cover and item.cover.id:
+                    art.pick(db, titled(db, sid), item.cover.id, item.cover.original, item.cover.lang)
             else:
                 fail("Hay una serie sin título")
             before = {r["number"] for r in db.execute("SELECT number FROM volumes WHERE series_id=? AND owned=1", (sid,))}
@@ -690,7 +735,7 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
                     fail(str(error))
             elif body.photo_id and body.items and body.backup is None:
                 get_photo(db, body.photo_id)
-                insert_photo(db, body)
+                insert_items(db, body)
             else:
                 fail("Elige una foto o un JSON de MangaDõ")
             rows = []
@@ -736,7 +781,7 @@ def create_app(folder: Path, recognizer=None, demo: bool = True, keep: int = KEE
         path = photo_path(photo_id)
         with data.open() as db:
             get_photo(db, photo_id)
-            added = insert_photo(db, body)
+            added = insert_items(db, body)
             db.execute("DELETE FROM photos WHERE id=?", (photo_id,))
         path.unlink(missing_ok=True)
         return {"added": added}
@@ -772,4 +817,5 @@ def from_env() -> FastAPI:
     hosts = re.split(r"[,\s]+", os.environ.get("MANGADO_ALLOWED_HOSTS", "").strip())
     return create_app(data_folder(), recognizers.load(os.environ.get("MANGADO_RECOGNIZER") or "local"),
                       demo=os.environ.get("MANGADO_DEMO", "1") != "0", keep=int(keep), hosts=[h for h in hosts if h],
-                      covers=cv.load(os.environ.get("MANGADO_PORTADAS") or "1"))
+                      covers=cv.load(os.environ.get("MANGADO_PORTADAS") or "1"),
+                      books=codes.load(os.environ.get("MANGADO_LIBROS") or "1"))

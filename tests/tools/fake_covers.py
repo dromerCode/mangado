@@ -58,3 +58,18 @@ class FakeSource:
     def image(self, source, file, size=512):
         self._call("image", source, file, size)
         return b"esto no es una imagen" if file in self.broken else picture(f"{file} {source[:6]}")
+
+
+class FakeBooks:
+    """Un catálogo de ISBN de mentira: {isbn: (título, tomo)}. Sin nada, conoce Frieren 3 y Akira 2."""
+    def __init__(self, known=None):
+        self.known = known or {"9780306406157": ("Frieren", 3), "9788467940008": ("Akira", 2)}
+        self.calls: list[str] = []
+        self.down = False
+
+    def find(self, isbn):
+        self.calls.append(isbn)
+        if self.down:
+            raise SourceError("caído")
+        title, number = self.known.get(isbn, (None, None))
+        return {"title": title, "number": number, "author": "", "publisher": ""} if title else None

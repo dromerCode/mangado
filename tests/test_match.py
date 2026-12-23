@@ -25,7 +25,7 @@ def test_encuentra(text, title, number):
     assert (entry["title"], n) == (title, number)
 
 
-@pytest.mark.parametrize("text", ["PLANETA COMIC", "norma editorial", "Tatsuki Fujimoto", "IVREA", "Banana", "12", "Shonen", "MANGA", "Boku", "milky way ediciones"])
+@pytest.mark.parametrize("text", ["PLANETA COMIC", "norma editorial", "Tatsuki Fujimoto", "IVREA", "Banana", "12", "Shonen", "MANGA", "Boku", "milky way ediciones", "TAKOPI"])
 def test_no_se_inventa_series(text):
     assert find_title(text, CATALOG) is None
 

@@ -18,7 +18,7 @@ HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Resource-Policy": "same-origin",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",  # la foto entra por el selector de archivos, no por aquí
+    "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",  # la cámara, solo para leer códigos de barras desde la propia app
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; "
                                "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 }
