@@ -282,3 +282,31 @@ html:has(body:is([data-page=serie], [data-page=estante])) { scroll-padding-botto
 .vol[aria-pressed=true] { background: var(--ink); border: 1.5px solid var(--ink); color: var(--paper) }
 .vol:active { transform: translateY(-3px) }
 .vol.more { border-style: none; text-decoration: underline; text-underline-offset: 3px }
+
+/* ---- escanear ---- */
+.lens h2:not(:first-child) { margin-top: 28px }
+.lens p:has(> .btn) { margin-bottom: 0 }
+.scanner { display: grid; gap: 18px; margin-top: 14px }
+.scanner h2 { margin: 0 }
+.scanner #scan-again { justify-self: start }
+.scanner .confirm { margin-top: 0 }
+@media (min-width: 900px) { .scanner { gap: 26px 48px; grid-template-rows: auto 1fr } .scanner > .read { grid-column: 2; grid-row: 1 / 3 } }
+.scanner > div { display: grid; gap: 14px; align-content: start; min-width: 0 }
+.eye { position: relative; aspect-ratio: 4 / 3; max-height: 46dvh; width: 100%; border-radius: 8px; overflow: hidden; background: #000 }
+.eye video { display: block; width: 100%; height: 100%; object-fit: cover }
+.eye i { position: absolute; inset: 27% 10%; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .38); transition: border-color .2s }
+.eye.hit i { animation: read-ok .5s var(--ease) }
+@keyframes read-ok { from { border-color: #FF6A90; background: rgb(255 255 255 / .75) } }
+#scan-says { font-weight: 700; min-height: 1.45em }
+#light[aria-pressed=true] { color: var(--obi) }
+.typed { grid-template-columns: 1fr auto; align-items: end; gap: 10px }
+.scans { list-style: none; padding: 0 }
+.scan { display: grid; grid-template-columns: 58px minmax(0, 1fr) 44px; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line) }
+.scan > div { display: grid; gap: 6px }
+.scan .what { display: grid; grid-template-columns: minmax(0, 1fr) 68px; gap: 8px }
+.scan.ask .cover { border: 1.5px dashed var(--obi); background: var(--gap); box-shadow: none }
+.scan.ask .says { color: var(--obi); font-weight: 700 }
+.scan .code { white-space: nowrap; opacity: .8 }
+.scan .x { width: 44px; height: 44px; display: grid; place-items: center }
+.scan .x svg { width: 22px }
+#scan-save[hidden], .eye[hidden], #light[hidden], #scan-again[hidden] { display: none }

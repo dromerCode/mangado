@@ -52,8 +52,8 @@ function pile(state) {
 /** Lo que se lee bajo los huecos cuando aún no hay nada. */
 export const emptyShelf = (state) => html`<h1 tabindex="-1">La estantería está vacía</h1>
   <p class="how">Busca tu primera serie y ponla en su sitio.</p>
-  <p class="row"><a class="btn pink" href="#/anadir">Añadir una serie</a>${!state.wishes.length && html`<a class="btn" href="#/inicio">Primera balda</a>`}</p>
-  <p class="row"><button class="link" data-do="demo-load">Ver con datos de ejemplo</button></p>`;
+  <p class="row"><a class="btn pink" href="#/anadir">Añadir una serie</a><a class="btn" href="#/escanear">Escanear códigos</a></p>
+  <p class="row">${!state.wishes.length && html`<a class="link" href="#/inicio">Primera balda</a>`}<button class="link" data-do="demo-load">Ver con datos de ejemplo</button></p>`;
 
 export function home(state, narrow) {
   const { stats, series } = state;
@@ -126,6 +126,21 @@ export function wishes(state) {
   })}</ul>` : html`<p class="empty">Nada por ahora. También puedes tocar un hueco de una serie y mandarlo aquí.</p>`}`;
 }
 
+export function scan() {
+  return html`<header class="top">${back("#/anadir", "Añadir")}<button class="link" id="light" data-do="scan-light" aria-pressed="false" hidden>Luz</button></header>
+    <h1>Escanear</h1>
+    <div class="two scanner"><div>
+      <div class="eye" id="eye" hidden><video id="video" playsinline muted aria-label="Lo que ve la cámara"></video><i aria-hidden="true"></i></div>
+      <p id="scan-says" role="status">Abriendo la cámara…</p>
+      <button type="button" class="btn" id="scan-again" data-do="scan-camera" hidden>Abrir la cámara</button>
+    </div><div class="read"><h2 id="scan-count" class="hidden">Escaneados</h2><ul class="scans" id="scans" aria-labelledby="scan-count"></ul>
+      <div class="confirm" id="scan-save" hidden><button class="btn pink" data-do="scan-ok">Añadir</button></div></div>
+    <div><h2>Si no lo lee</h2>
+      <div class="row"><label class="btn">${ICONS.camera}Foto del código<input class="hidden" type="file" accept="image/*" capture="environment" data-change="scan-photo"></label></div>
+      <form data-submit="scan-code" class="typed">${field("O escribe las 13 cifras", html`<input name="code" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="978…" required>`)}<button class="btn">Buscar</button></form></div></div>
+    <datalist id="titles"></datalist>`;
+}
+
 export function shop() {
   return html`<div class="shop"><h1 class="hidden">Modo tienda</h1><header class="top">${back("#/", "Salir")}<a class="link" href="#/pendiente">Ver huecos</a></header>
     <label class="hidden" for="ask">Título y tomo o ISBN de 13 cifras</label>
@@ -181,8 +196,10 @@ export function add(state, { text = "", chosen } = {}) {
       : "Ahora mismo no hay reconocimiento activo: la foto te sirve de guía y tú escribes los tomos.";
   return html`${top("")}<h1>Añadir</h1>
     <div class="two"><section class="finder" id="finder">${chosen === undefined ? finder(text) : form(chosen, text)}</section>
-    <div class="lens"><h2>Con una foto</h2><p class="soft">${what}</p>
-      <div class="row"><label class="btn pink">${ICONS.camera}Hacer foto<input class="hidden" type="file" accept="image/*" capture="environment" data-change="photo"></label>
+    <div class="lens"><h2>Con el código de barras</h2><p class="soft">Pasa los tomos por la cámara uno tras otro. Es lo que menos falla.</p>
+      <p><a class="btn pink" href="#/escanear">${ICONS.bars}Escanear códigos</a></p>
+      <h2>Con una foto</h2><p class="soft">${what}</p>
+      <div class="row"><label class="btn">${ICONS.camera}Hacer foto<input class="hidden" type="file" accept="image/*" capture="environment" data-change="photo"></label>
       <label class="btn">Elegir una<input class="hidden" type="file" accept="image/*" data-change="photo"></label></div>
       ${state.photos.length > 0 && html`<ul class="list" style="margin-top:16px">${state.photos.map((p) => html`<li><a class="grow link" href="#/foto/${p.id}">Foto del ${day(p.created_at.slice(0, 10))} a las ${p.created_at.slice(11, 16)}, sin confirmar</a></li>`)}</ul>`}</div>
     </div>

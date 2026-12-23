@@ -6,6 +6,7 @@ const icon = (d) => raw(`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`
 export const ICONS = {
   back: icon('<path d="M15 5l-7 7 7 7"/>'),
   camera: icon('<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/>'),
+  bars: icon('<path d="M4 5v14M8 5v14M11 5v14M15 5v14M20 5v14"/>'),
   close: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
 };
 

@@ -33,6 +33,7 @@ inventados. Se quitan con un botón en la portada y nunca se mezclan con lo tuyo
 | `MANGADO_DEMO` | `1` | `0` para empezar vacío |
 | `MANGADO_RECOGNIZER` | `local` | `local`, `codigos`, `manual` o `modulo:Clase` |
 | `MANGADO_PORTADAS` | `1` | `0` para no pedir nada a MangaDex; `modulo:Clase` para otra fuente |
+| `MANGADO_LIBROS` | `1` | `0` para no preguntar fuera por los códigos de barras; `modulo:Clase` para otra fuente |
 | `MANGADO_COPIAS` | `14` | Días distintos con cambios y, aparte, copias previas a operaciones |
 | `MANGADO_ALLOWED_HOSTS` | vacío | Nombres adicionales admitidos, separados por comas, sin esquema ni puerto |
 
@@ -57,6 +58,18 @@ copia con hora y motivo. Para recuperar, para la app, ejecuta `./restaurar.sh` p
 `./restaurar.sh NOMBRE` con el nombre exacto de la copia. Arranca y revisa la colección.
 Las copias locales comparten disco con la base. Comprueba también la copia nocturna externa tras desplegar.
 
+
+## Escanear códigos
+
+En **Añadir → Escanear códigos** pasas los tomos por la cámara uno tras otro. Cada código busca serie, tomo y portada; al final
+se añaden todos juntos. Lo que falte se corrige en la lista, que se conserva aunque salgas. La cámara necesita HTTPS (o `localhost`);
+sin ella vale una foto del código o escribir las cifras.
+
+La imagen se lee en el propio navegador. Al servidor llega solo el ISBN, y de ahí a [Open Library](https://openlibrary.org) y al
+catálogo de la [Biblioteca Nacional](https://catalogo.bne.es). No están todos los tomos: el que no conozcan lo escribes una vez y
+queda guardado con su código.
+
+![](docs/capturas/15-escanear.png)
 
 ## Portadas
 
@@ -177,6 +190,7 @@ FastAPI + SQLite y JavaScript sin framework ni compilación.
 app/core.py          reglas: rangos, huecos, próximos, avisos, estadísticas (puro)
 app/match.py         de texto leído a propuestas «serie + tomos» (puro)
 app/covers.py        portadas: buscarlas en MangaDex, guardarlas y poner la tuya
+app/codes.py         qué manga es un código de barras
 app/recognizers.py   quién mira la foto: zxing, RapidOCR, o el tuyo
 app/store.py         SQLite y datos de ejemplo; lo borrado se marca, para poder deshacer
 app/main.py          API y estáticos
@@ -213,6 +227,7 @@ uv run pytest                        # núcleo, API y lector real (el banco de f
 uv run pytest --ignore tests/test_local_eyes.py   # solo lo rápido
 node --test tests/js/*.test.js                # búsqueda y lomos
 ./tests/e2e.sh                       # recorrido en Chromium y capturas (necesita Playwright)
+./tests/escaner.sh                   # el escáner con una cámara simulada (necesita el Chromium completo)
 ```
 
 Para `e2e.sh` en el ZimaOS, donde Chromium necesita librerías de fuera:

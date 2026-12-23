@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 from .covers import AGENT, CATALOG, SourceError, key
 
 MAX_REPLY = 1024 * 1024
+MAX_TITLE = 300
 MARC = "{http://www.loc.gov/MARC21/slim}"
 MARK = r"(?:n\.?\s*[º°o]\.?|n\.|n[uú]m(?:ero)?\.?|vol(?:umen|ume)?\.?|v\.|tomo|t\.|#)"
 WHOLE = {key(name) for title, alt, _ in CATALOG for name in [title, *alt] if name[-1:].isdigit()}  # «Mob Psycho 100» no es el tomo 100
@@ -20,7 +21,7 @@ WHOLE = {key(name) for title, alt, _ in CATALOG for name in [title, *alt] if nam
 
 def split_title(text: str) -> tuple[str, int | None]:
     """«Undead unluck n.7» → («Undead unluck», 7)."""
-    text = re.sub(r"[\s/:;,=]+$", "", " ".join(text.split()))
+    text = " ".join(text[:MAX_TITLE].split()).rstrip(" /:;,=")  # se recorta antes: viene de fuera y las expresiones son lentas con textos enormes
     match = re.fullmatch(rf"(.*?[^\s,.:;(-])[\s,.:;(-]*(?:(?<![^\W\d_]){MARK})?\s*(?<!\d)(\d{{1,3}})\)?", text, re.I)
     if not match or key(text) in WHOLE:
         return text, None
@@ -96,8 +97,8 @@ class Books:
         title, number = split_title(first(("245",), "a"))
         # Una ficha reúne todos los tomos: el número es el que va junto a ESTE código.
         for tag, sub in fields:
-            if tag == "020" and re.sub(r"\D", "", sub.get("a", "")) == isbn:
-                if mark := re.search(rf"{MARK}\s*(\d{{1,3}})\b", sub.get("q", ""), re.I):
+            if tag == "020" and re.sub(r"\D", "", sub.get("a", "")[:40]) == isbn:
+                if mark := re.search(rf"{MARK}\s*(\d{{1,3}})\b", sub.get("q", "")[:MAX_TITLE], re.I):
                     number = int(mark[1])
         family, _, given = first(("100",), "a").strip(" ,").partition(", ")
         return {"title": title[:200], "number": number, "author": f"{given} {family}".strip()[:200],

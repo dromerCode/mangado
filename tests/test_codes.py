@@ -197,3 +197,11 @@ def test_portada_por_autor_si_mangadex_la_llama_de_otra_forma(api, web):
     ("Kill la kill", "KILL la KILL", "Kill la kill"), ("Hima-Ten!", "Himaten!", "Hima-Ten!")])
 def test_titulo_bien_escrito(edition, other, result):
     assert codes.tidy(edition, other) == result
+
+
+def test_un_titulo_enorme_no_atasca():
+    import time
+    start = time.perf_counter()
+    for junk in ("/ " * 400_000 + "x", "a, " * 300_000, "n. " * 300_000 + "1", "(" * 900_000):
+        assert len(split_title(junk)[0]) <= 300
+    assert time.perf_counter() - start < 1

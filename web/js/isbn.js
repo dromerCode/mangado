@@ -51,6 +51,21 @@ export function scanLine(line) {
   }
 }
 
+/** Busca un ISBN en una imagen. Si salen dos distintos, no se fía. */
+export function scanPixels({ data, width, height }, lines = 80) {
+  const hits = new Set();
+  for (const vertical of [false, true]) {
+    const length = vertical ? height : width, across = vertical ? width : height;
+    const line = new Uint8Array(length);
+    for (let y = 0; y < across; y += Math.max(1, Math.floor(across / lines))) {
+      for (let x = 0; x < length; x++) line[x] = data[4 * (vertical ? x * width + y : y * width + x) + 1];
+      const code = scanLine(line);
+      if (code) hits.add(code);
+    }
+  }
+  return hits.size === 1 ? [...hits][0] : null;
+}
+
 export async function scanPhoto(file) {
   const image = await createImageBitmap(file);
   const canvas = document.createElement("canvas");
@@ -60,17 +75,5 @@ export async function scanPhoto(file) {
   const ctx = canvas.getContext("2d");
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
-  const { width, height } = canvas;
-  const pixels = ctx.getImageData(0, 0, width, height).data;
-  const hits = new Set();
-  for (const vertical of [false, true]) {
-    const length = vertical ? height : width, across = vertical ? width : height;
-    const line = new Uint8Array(length);
-    for (let y = 0; y < across; y += Math.max(1, Math.floor(across / 80))) {
-      for (let x = 0; x < length; x++) line[x] = pixels[4 * (vertical ? x * width + y : y * width + x) + 1];
-      const code = scanLine(line);
-      if (code) hits.add(code);
-    }
-  }
-  return hits.size === 1 ? [...hits][0] : null;
+  return scanPixels(ctx.getImageData(0, 0, canvas.width, canvas.height));
 }

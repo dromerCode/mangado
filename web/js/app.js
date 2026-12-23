@@ -3,7 +3,8 @@ import { api, blocked, readOnly, html, number, plural, ranges, toast } from "./l
 import * as adding from "./adding.js";
 import { ghosts, seriesBooks, volumeBooks } from "./books.js";
 import { mount } from "./stage.js";
-import { scanPhoto } from "./isbn.js";
+import * as scan from "./scan.js";
+import { scanPhoto, validISBN } from "./isbn.js";
 import { plain } from "./search.js";
 import * as sheets from "./sheets.js";
 import * as views from "./views.js";
@@ -36,7 +37,84 @@ function drawShop() {
 
 function fillTitles() {
   const list = document.getElementById("titles");
-  if (list) list.innerHTML = html`${[...new Set([...state.series.filter((s) => !s.demo).map((s) => s.title), ...catalog.map((c) => c.title)])].map((t) => html`<option value="${t}">`)}`;
+  if (list) list.innerHTML = html`${[...new Set([...state.series.filter((s) => !s.demo).map((s) => s.title), ...scans.map((r) => r.title.trim()).filter(Boolean), ...catalog.map((c) => c.title)])].map((t) => html`<option value="${t}">`)}`;
+}
+
+// --- escanear códigos ---------------------------------------------------------------------------------------------
+let scans = scan.saved(), camera = null, opening = 0;
+const $ = (id) => document.getElementById(id);
+
+function stopCamera() {
+  opening++;
+  camera?.stop();
+  camera = null;
+}
+async function openCamera() {
+  stopCamera();
+  const turn = opening, video = $("video");
+  $("scan-again").hidden = true;
+  $("scan-says").textContent = "Abriendo la cámara…";
+  try {
+    const opened = await scan.watch(video, onSight);
+    if (turn !== opening || !video.isConnected) return opened.stop();
+    camera = opened;
+    $("eye").hidden = false;
+    $("light").hidden = !camera.light;
+    $("scan-says").textContent = "Apunta al código de la contraportada, el que empieza por 978 o 979.";
+  } catch (error) {
+    if (turn !== opening || !video.isConnected) return;
+    $("eye").hidden = true;
+    $("scan-again").hidden = false;
+    $("scan-says").textContent = `${error.message} Hazle una foto al código o escribe las cifras.`;
+  }
+}
+function countScans() {
+  const n = scans.filter((r) => !r.owned).length;
+  $("scan-save").hidden = !n;
+  $("scan-save").firstElementChild.textContent = `Añadir ${plural(n, "tomo", "tomos")}`;
+}
+function drawScans() {
+  scan.keep(scans);
+  if (!$("scans")) return;
+  // Si estás escribiendo en una fila, que la respuesta de otra no te quite el sitio.
+  const now = document.activeElement, spot = now.closest?.("#scans li") && now.name && { isbn: now.closest("li").dataset.isbn, name: now.name, at: now.selectionStart };
+  $("scans").innerHTML = String(scan.rows(scans, state.series));
+  countScans();
+  fillTitles();
+  if (spot) {
+    const input = $("scans").querySelector(`[data-isbn="${spot.isbn}"] [name=${spot.name}]`);
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(spot.at, spot.at);
+  }
+}
+let lastCode = null, inSight = null, sightAt = 0;
+function onSight(code) {
+  const still = code === inSight && Date.now() - sightAt < 2500; // el mismo libro, que sigue delante
+  inSight = code;
+  sightAt = Date.now();
+  if (!still) onCode(code);
+}
+function onCode(code) {
+  lastCode = code;
+  const text = $("scan-says");
+  if (!validISBN(code)) { text.textContent = "Ese código no es el del libro. Busca el que empieza por 978 o 979."; return; }
+  if (scans.some((r) => r.isbn === code)) { text.textContent = "Ese ya está en la lista."; return; }
+  navigator.vibrate?.(60);
+  $("eye").classList.remove("hit");
+  void $("eye").offsetWidth; // para que el destello se repita
+  $("eye").classList.add("hit");
+  text.textContent = "Leído. Mirando cuál es…";
+  scans = [scan.fresh(code), ...scans];
+  drawScans();
+  lookUp(code);
+}
+async function lookUp(isbn) {
+  const put = (change) => { scans = scans.map((r) => (r.isbn === isbn ? { ...r, ...change } : r)); drawScans(); };
+  put({ step: "buscando" });
+  try { put({ ...(await api("GET", `codigo/${isbn}`)), step: "listo" }); }
+  catch { put({ step: "error" }); }
+  const now = scans.find((r) => r.isbn === isbn);
+  if (now && lastCode === isbn && $("scan-says")) $("scan-says").textContent = scan.heard(now);
 }
 
 let firstDraft = null;
@@ -156,13 +234,14 @@ function watchCovers() {
 async function draw() {
   firstDraft = null;
   kavitaDraft = null;
+  stopCamera();
   const [name, id, at] = route();
   drawNav(name);
   if (name === "foto") {
     try { if (shot?.id !== id) shot = await api("GET", `fotos/${encodeURIComponent(id)}`); }
     catch (error) { toast(error.message); location.hash = "#/anadir"; return; }
   }
-  const page = { inicio: views.first, guardado: views.completeFirst, salud: views.health, serie: views.series, lectura: views.reading, pendiente: views.pending, prestados: views.borrowed, deseos: views.wishes, tienda: views.shop, anadir: views.add, datos: views.data }[name];
+  const page = { inicio: views.first, guardado: views.completeFirst, salud: views.health, serie: views.series, lectura: views.reading, pendiente: views.pending, prestados: views.borrowed, deseos: views.wishes, tienda: views.shop, anadir: views.add, escanear: views.scan, datos: views.data }[name];
   const first = !view.querySelector(".pile"), inStage = stage?.root.contains(document.activeElement);
   view.innerHTML = String(name === "foto" ? views.photo(state, shot, at === "inicio") : page ? page(state, name === "anadir" ? asked : id) : views.home(state, narrow.matches));
   const pile = view.querySelector(".pile");
@@ -181,6 +260,7 @@ async function draw() {
     drawShop();
   }
   if (name === "anadir") wireAdding();
+  if (name === "escanear") { lastCode = inSight = null; drawScans(); openCamera(); }
   document.title = (view.querySelector("h1")?.textContent || "Estante") + " · MangaDõ";
   fillTitles();
   if (name === "foto") countPhoto();
@@ -319,6 +399,30 @@ const actions = {
     if (target) { target.tabIndex = -1; target.focus({ preventScroll: true }); }
     scrollTo({ top: 0 });
   },
+  "scan-camera": () => openCamera(),
+  "scan-light": async (el) => {
+    const on = el.getAttribute("aria-pressed") !== "true";
+    try { await camera.light(on); el.setAttribute("aria-pressed", String(on)); } catch { toast("La luz no responde"); }
+  },
+  "scan-drop": (el) => {
+    scans = scans.filter((r) => r.isbn !== el.dataset.isbn);
+    drawScans();
+    $("scan-says").tabIndex = -1;
+    $("scan-says").focus({ preventScroll: true });
+  },
+  "scan-retry": (el) => lookUp(el.dataset.isbn),
+  "scan-ok": async (el) => {
+    const { items, bad } = scan.payload(scans);
+    if (bad) {
+      const row = $("scans").querySelector(`[data-isbn="${bad}"]`), title = row.querySelector("[name=title]");
+      row.scrollIntoView({ block: "center" });
+      (title.value.trim() ? row.querySelector("[name=number]") : title).focus({ preventScroll: true });
+      return toast(title.disabled ? "Espera a que termine de buscar" : title.value.trim() ? "Falta el número de este tomo" : "Falta saber qué es este. Escríbelo o quítalo");
+    }
+    el.disabled = true;
+    const done = await run(() => api("POST", "escaneo", { items }).then((r) => { scans = []; scan.keep(scans); location.hash = "#/"; return r; }), (r) => `${plural(r.added, "tomo nuevo", "tomos nuevos")} en la estantería`);
+    if (!done) el.disabled = false;
+  },
   "found-pick": (el) => drawAdding(asked.options[Number(el.dataset.i)]),
   "found-back": () => drawAdding(undefined),
   "by-hand": () => drawAdding(null),
@@ -395,6 +499,12 @@ const submits = {
     }
     return run(() => api("POST", "series", { ...f, published: number(f.published), ...(chosen && { cover: { id: chosen.id, original: chosen.original.slice(0, 300), lang: chosen.lang } }) }).then((r) => { location.hash = `#/serie/${r.id}`; return r; }), `${f.title}, a la estantería`);
   },
+  "scan-code"(f, form) {
+    const code = f.code.replace(/[\s-]/g, "");
+    if (!validISBN(code)) return toast("Revisa las cifras: son 13 y empiezan por 978 o 979");
+    form.reset();
+    onCode(code);
+  },
   announce: (f, form) => run(() => api("PATCH", `series/${form.dataset.series}/tomos/${f.n}`, { release_date: f.release_date }), "Apuntado. Te aviso cuando salga"),
   volume(f, form) {
     const body = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, k === "price" ? number(v) : v || null]));
@@ -442,6 +552,16 @@ const changes = {
     } catch (error) {
       panel.textContent = error instanceof SyntaxError ? "No se ha podido leer el JSON" : error.message;
     } finally { input.disabled = false; }
+  },
+  async "scan-photo"(input) {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    $("scan-says").textContent = "Leyendo el código…";
+    const code = await scanPhoto(file).catch(() => null);
+    if (!input.isConnected) return;
+    if (!code) { $("scan-says").textContent = "No he leído el código. Acércate más, de frente y con luz."; return; }
+    onCode(code);
   },
   async barcode(input) {
     const file = input.files[0];
@@ -512,7 +632,7 @@ document.addEventListener("keydown", (event) => {
   stage.go(Math.max(0, Math.min(stage.length - 1, to)));
 });
 
-const localActions = new Set(["tick", "skip", "first-back", "close", "volume", "shop-clear", "shop-pick", "kavita-cancel", "found-pick", "found-back", "by-hand", "vol", "vol-more"]);
+const localActions = new Set(["tick", "skip", "first-back", "close", "volume", "shop-clear", "shop-pick", "kavita-cancel", "found-pick", "found-back", "by-hand", "vol", "vol-more", "scan-camera", "scan-light", "scan-drop"]);
 document.addEventListener("click", e => {
   const control = e.target.closest("[data-do], [data-change], [download], button[type=submit]");
   if (!control || !readOnly()) return;
@@ -524,7 +644,17 @@ document.addEventListener("click", e => {
 }, true);
 document.addEventListener("click", (e) => { const el = e.target.closest("[data-do]"); if (el) actions[el.dataset.do](el); });
 document.addEventListener("change", (e) => { const name = e.target.dataset.change; if (name) changes[name](e.target); else if (e.target.closest(".prop")) countPhoto(); });
-document.addEventListener("input", (e) => { if (e.target.closest(".prop")) countPhoto(); });
+document.addEventListener("input", (e) => {
+  if (e.target.closest(".prop")) countPhoto();
+  const row = e.target.closest("#scans li");
+  if (!row) return;
+  scans = scans.map((r) => (r.isbn === row.dataset.isbn ? scan.edit({ ...r, step: "listo" }, e.target.name, e.target.value) : r));
+  scan.keep(scans);
+  const now = scans.find((r) => r.isbn === row.dataset.isbn);
+  row.querySelector(".says").textContent = scan.says(now);
+  row.classList.toggle("ask", !scan.whole(now));
+  if (!now.cover) row.querySelector("img")?.remove();
+});
 document.addEventListener("submit", async (e) => {
   const name = e.target.dataset.submit;
   if (!name) return;
@@ -559,7 +689,7 @@ async function reconnect() {
     if (readOnly()) return;
     state = latest;
     // Conserva cualquier formulario abierto y la consulta de Tienda.
-    if (!document.getElementById("sheet").open && !["anadir", "foto"].includes(route()[0]) && !kavitaDraft && !firstDraft) await draw();
+    if (!document.getElementById("sheet").open && !["anadir", "foto", "escanear"].includes(route()[0]) && !kavitaDraft && !firstDraft) await draw();
     toast("Conexión recuperada. Colección actualizada");
   } catch { offline.hidden = false; }
   finally { checking = false; }
@@ -571,6 +701,9 @@ setInterval(() => { if (!offline.hidden && navigator.onLine) reconnect(); }, 500
 document.getElementById("retry").onclick = () => navigator.onLine ? reconnect() : toast(blocked);
 addEventListener("hashchange", go);
 narrow.addEventListener("change", () => { if (state && ["", "estante"].includes(route()[0])) draw(); });
+document.addEventListener("visibilitychange", () => { // con la app detrás, la cámara se apaga
+  if (route()[0] === "escanear" && $("video")) document.hidden ? stopCamera() : openCamera();
+});
 document.addEventListener("visibilitychange", () => { if (!document.hidden && ["", "estante", "pendiente", "prestados", "lectura"].includes(route()[0]) && !document.getElementById("sheet").open) refresh().catch(() => {}); });
 
 try {
