@@ -171,6 +171,7 @@ export function shopResults(state, text, picked) {
   const n = picked ? picked.n : number;
   if (s) return html`${n != null && answer(state, s, n)}${volumes(s)}`;
   const items = text.trim() ? results : [...state.series].sort((a, b) => b.summary.missing.length - a.summary.missing.length);
+  if (!items.length && !text.trim()) return html`<p class="soft">Aún no has apuntado ninguna serie.</p>`;
   if (!items.length) return html`<div class="answer falta"><span class="big">No la tienes</span><p>«${text.trim()}» no está en tu colección.</p></div>`;
   return items.map((x) => html`<button class="pick" data-do="shop-pick" data-series="${x.id}" data-n="${number ?? ""}">${x.title}<small class="${x.summary.missing.length ? "lack" : ""}">${x.summary.missing.length ? `te faltan ${x.summary.missing.length}` : x.summary.owned.length ? "al día" : "ninguno"}</small>${ICONS.arrow}</button>`);
 }

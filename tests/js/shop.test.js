@@ -34,3 +34,10 @@ test("un título ambiguo pide elegir serie y conserva el número", () => {
   assert.doesNotMatch(page, /Me lo llevo/);
   assert.match(page, /data-series="2" data-n="2"/);
 });
+
+test("sin series y sin escribir nada no dice que no la tienes", () => {
+  const empty = text => String(shopResults({ series: [], wishes: [] }, text, null));
+  assert.doesNotMatch(empty(" "), /No la tienes/);
+  assert.match(empty(" "), /Aún no has apuntado ninguna serie/);
+  assert.match(empty("Luna"), /No la tienes/);
+});
