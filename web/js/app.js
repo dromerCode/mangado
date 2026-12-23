@@ -1,5 +1,6 @@
 // Estado, rutas y acciones. Tras cada cambio se vuelve a pedir el estado entero: es pequeño y así no hay dos verdades.
 import { api, blocked, readOnly, html, number, plural, ranges, toast } from "./lib.js";
+import { tabs } from "./parts.js";
 import * as adding from "./adding.js";
 import { ghosts, seriesBooks, volumeBooks } from "./books.js";
 import { mount } from "./stage.js";
@@ -20,10 +21,11 @@ const seriesOf = (el) => state.series.find((s) => s.id === Number(el.dataset.ser
 
 function drawNav(name) {
   const count = state.notices.length + views.loans(state).filter(item => item.overdue).length;
-  if (name === "estante" || name === "lectura") name = "";
+  if (["estante", "lectura", "serie", "datos", "salud"].includes(name)) name = "";
+  if (["foto", "escanear", "inicio", "guardado"].includes(name)) name = "anadir";
   if (name === "prestados") name = "pendiente";
   nav.innerHTML = html`${TABS.map(([path, label]) => html`<a href="#/${path}" class="${path === "anadir" && "plus"}" ${path === name && html`aria-current="page"`}
-    aria-label="${label}${path === "pendiente" && count > 0 && `, ${plural(count, "aviso", "avisos")}`}">${path === "anadir" ? html`<span class="short">+</span><span class="long">Añadir tomos</span>` : label}${path === "pendiente" && count > 0 && html`<b>${count}</b>`}</a>`)}`;
+    aria-label="${label}${path === "pendiente" && count > 0 && `, ${plural(count, "aviso", "avisos")}`}">${tabs[path]}<span class="${path === "anadir" && "short"}">${label}${path === "anadir" && html`<span class="long"> tomos</span>`}</span>${path === "pendiente" && count > 0 && html`<b>${count}</b>`}</a>`)}`;
 }
 
 function drawShop() {
@@ -204,6 +206,11 @@ function setStage(name, id, at) {
       if (!now || now.shown === text) return;
       const focused = now.contains(document.activeElement) && document.activeElement.dataset.do;
       now.innerHTML = now.shown = text;
+      const here = now.querySelector(".tick.here");
+      if (here) {
+        const strip = here.parentElement, visible = Math.floor(strip.clientWidth / here.offsetWidth);
+        strip.scrollLeft = here.offsetLeft - Math.floor(visible / 2) * here.offsetWidth;
+      }
       if (focused) now.querySelector(`[data-do="${focused}"]`)?.focus({ preventScroll: true });
     },
     onOpen: (book) => (book.ghost ? (location.hash = "#/anadir") : book.home ? (location.hash = `#/serie/${book.s.id}`) : sheets.volume(book.s, book.n, false, state.today)),
@@ -316,6 +323,7 @@ const own = (sid, n, owned) => api("PATCH", `series/${sid}/tomos/${n}`, { owned 
 
 let kavitaDraft = null;
 const actions = {
+  gaps: () => sheets.gaps(state.series),
   skip: () => view.focus(),
   "first-back": () => {
     view.replaceChildren(...firstDraft.nodes);
@@ -632,7 +640,7 @@ document.addEventListener("keydown", (event) => {
   stage.go(Math.max(0, Math.min(stage.length - 1, to)));
 });
 
-const localActions = new Set(["tick", "skip", "first-back", "close", "volume", "shop-clear", "shop-pick", "kavita-cancel", "found-pick", "found-back", "by-hand", "vol", "vol-more", "scan-camera", "scan-light", "scan-drop"]);
+const localActions = new Set(["gaps", "tick", "skip", "first-back", "close", "volume", "shop-clear", "shop-pick", "kavita-cancel", "found-pick", "found-back", "by-hand", "vol", "vol-more", "scan-camera", "scan-light", "scan-drop"]);
 document.addEventListener("click", e => {
   const control = e.target.closest("[data-do], [data-change], [download], button[type=submit]");
   if (!control || !readOnly()) return;

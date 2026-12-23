@@ -1,6 +1,6 @@
 // Apuntar una serie: buscarla viendo portadas y marcar los tomos. Aquí van las cuentas y el HTML; app.js pone los toques.
 import { html, ranges } from "./lib.js";
-import { field } from "./parts.js";
+import { ICONS, field } from "./parts.js";
 
 const PAGE = 24;
 export const STATUS = { abierta: "Sigue saliendo", completa: "Terminada", pausada: "En pausa" };
@@ -38,7 +38,7 @@ export function results(options, text) {
   })}</ul>`}<p><button type="button" class="link" data-do="by-hand">${text ? `Apuntar «${text}» a mano` : "Apuntar a mano"}</button></p>`;
 }
 
-export const finder = (text) => html`${field("¿Qué serie tienes?", html`<input id="q" type="search" value="${text}" maxlength="200" autocomplete="off" enterkeyhint="search" placeholder="Frieren, One Piece…">`)}
+export const finder = (text) => html`${field("¿Qué serie tienes?", html`<span class="query">${ICONS.search}<input id="q" type="search" value="${text}" maxlength="200" autocomplete="off" enterkeyhint="search" placeholder="Frieren, One Piece…"></span>`)}
   <p class="soft" id="q-status" role="status"></p><div id="finds"></div>`;
 
 /** `chosen` es la serie elegida, o null si se apunta a mano. */

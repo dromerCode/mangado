@@ -1,7 +1,7 @@
 // Hojas que suben desde abajo: un tomo, editar serie, un deseo.
-import { labels, marks } from "./reading.js";
+import { labels } from "./reading.js";
 import { html, longDay, raw } from "./lib.js";
-import { ICONS, field } from "./parts.js";
+import { ICONS, cat, field } from "./parts.js";
 import { COLORS, FONTS, MOTIFS, artwork, lookOf } from "./spine.js";
 
 const sheet = document.getElementById("sheet");
@@ -9,9 +9,11 @@ export const close = () => sheet.open && sheet.close();
 sheet.addEventListener("click", (e) => { if (e.target === sheet) close(); });
 
 function open(title, body) {
-  sheet.innerHTML = html`<div class="head"><h2 id="sheet-title">${title}</h2><button type="button" class="x" data-do="close" aria-label="Cerrar">${ICONS.close}</button></div><p role="alert" id="sheet-error"></p>${body}`;
+  sheet.innerHTML = html`<div class="head"><h2 id="sheet-title">${title}</h2><button type="button" class="x" autofocus data-do="close" aria-label="Cerrar">${ICONS.close}</button></div><p role="alert" id="sheet-error"></p>${body}`;
   sheet.setAttribute("aria-labelledby", "sheet-title");
   if (!sheet.open) sheet.showModal();
+  else sheet.querySelector(".x").focus();
+  sheet.scrollTop = 0;
 }
 const checked = (on) => raw(on ? "checked" : "");
 
@@ -27,7 +29,7 @@ export function volume(s, n, announce = false, today) {
       <div class="row">${Object.keys(labels).map(key => html`
         <button type="button" class="btn" data-do="read" ${ids} data-progress="${key}"
           aria-pressed="${String(progress === key)}" ${raw(!available && key !== "sin_leer" ? "disabled" : "")}>
-          <span aria-hidden="true">${marks[key]}</span>${labels[key]}</button>`)}</div>
+          ${ICONS[key]}${labels[key]}</button>`)}</div>
       ${available && field("Fin de lectura · opcional, se guarda al pulsar Leído", html`<input type="date" name="finished_on" max="${today}" value="${progress === "leido" ? v.finished_on || "" : today}">`)}
     </fieldset>` : "";
   if (v.owned) return open(`${s.title} ${n}`, html`${reading}<p class="soft">Lo tienes${v.acquired_on && ` desde el ${longDay(v.acquired_on)}`}.</p>
@@ -87,4 +89,12 @@ export function wish(w = {}) {
     <div class="pair">${field("Lo que pagarías", html`<input name="target_price" inputmode="decimal" value="${w.target_price ?? ""}" placeholder="8">`)}${field("Precio visto", html`<input name="seen_price" inputmode="decimal" value="${w.seen_price ?? ""}">`)}</div>
     ${field("Dónde lo has visto", html`<input name="seen_where" maxlength="100" value="${w.seen_where || ""}">`)}
     <div class="row"><button class="btn main">Guardar</button>${w.id && html`<button type="button" class="btn" data-do="wish-delete" data-id="${w.id}">Quitar</button>`}</div></form>`);
+}
+
+// Desde la balda se puede saltar al hueco concreto sin recorrer la serie entera.
+export function gaps(series) {
+  open(html`Huecos${cat()}`, html`<ul class="list">${series.filter(s => s.summary.missing.length).map(s =>
+    html`<li><div class="grow"><strong>${s.title}</strong><div class="chips">
+      ${s.summary.missing.map(n => html`<a class="chip" href="#/serie/${s.id}/${n}" aria-label="${s.title}, tomo ${n}">${n}</a>`)}
+    </div></div></li>`)}</ul>`);
 }
