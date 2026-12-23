@@ -1,9 +1,9 @@
 // Se guardan la interfaz, los datos de consulta y las portadas vistas. Nada de fotos de baldas ni exportaciones.
-const CACHE = "mangado-7";
+const CACHE = "mangado-8";
 const COVERS = "mangado-portadas", MOST = 1500; // las portadas no cambian nunca: sobreviven a las actualizaciones
 const shell = [
   "/", "/app.css", "/books.css", "/manifest.webmanifest",
-  ...["theme", "app", "lib", "isbn", "books", "stage", "parts", "reading", "search", "sheets", "spine", "views"].map(name => `/js/${name}.js`),
+  ...["theme", "app", "lib", "adding", "isbn", "books", "stage", "parts", "reading", "search", "sheets", "spine", "views"].map(name => `/js/${name}.js`),
   ...["icon.svg", "icon-180.png", "icon-192.png", "icon-512.png", "maskable-512.png"].map(name => `/icons/${name}`),
   ...["zen-maru-gothic-latin-500", "zen-maru-gothic-latin-700", "zen-maru-gothic-latin-900",
     "kaisei-decol-latin-700", "dela-gothic-one-latin-400", "shippori-mincho-b1-latin-800",

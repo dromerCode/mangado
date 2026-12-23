@@ -1,6 +1,7 @@
 // Estado, rutas y acciones. Tras cada cambio se vuelve a pedir el estado entero: es pequeño y así no hay dos verdades.
 import { api, blocked, readOnly, html, number, plural, ranges, toast } from "./lib.js";
-import { seriesBooks, volumeBooks } from "./books.js";
+import * as adding from "./adding.js";
+import { ghosts, seriesBooks, volumeBooks } from "./books.js";
 import { mount } from "./stage.js";
 import { scanPhoto } from "./isbn.js";
 import { plain } from "./search.js";
@@ -9,6 +10,7 @@ import * as views from "./views.js";
 
 const view = document.getElementById("view"), nav = document.getElementById("nav");
 let state = null, catalog = [], shot = null, shopAsk = { text: "", picked: null };
+let asked = { text: "", options: [], chosen: undefined }; // lo que se busca en Añadir; `chosen` null es a mano
 
 const TABS = [["", "Estante"], ["pendiente", "Pendiente"], ["anadir", "Añadir"], ["deseos", "Deseos"], ["tienda", "Tienda"]];
 const narrow = matchMedia("(max-width: 700px)");
@@ -48,13 +50,63 @@ async function reviewFirst(payload) {
   scrollTo(0, 0);
 }
 
+// --- apuntar una serie --------------------------------------------------------------------------------------------
+let typing = 0;
+/** Pinta el buscador o el formulario y, si toca, busca mientras se escribe. */
+function wireAdding() {
+  clearTimeout(typing);
+  const ask = document.getElementById("q");
+  if (!ask) {
+    const numbers = document.querySelector("#finder [name=numbers]");
+    numbers.oninput = () => { document.getElementById("vols").innerHTML = String(adding.grid(numbers.value)); };
+    return;
+  }
+  const box = document.getElementById("finds"), status = document.getElementById("q-status");
+  const show = () => { box.innerHTML = String(adding.results(asked.options, asked.text)); };
+  const look = async () => {
+    clearTimeout(typing);
+    const { text } = asked, mine = () => ask.isConnected && asked.text === text;
+    if (text.length < 2 || asked.done === text) return;
+    if (readOnly()) { status.textContent = "Sin conexión no puedo buscar portadas."; return; }
+    status.textContent = "Buscando…";
+    try {
+      const options = await api("GET", `buscar?q=${encodeURIComponent(text)}`);
+      if (!mine()) return;
+      asked = { ...asked, options, done: text };
+      status.textContent = options.length ? "Toca la tuya." : "No la encuentro. Prueba con el título original o apúntala a mano.";
+      show();
+    } catch (error) { if (mine()) { asked.options = []; status.textContent = error.message; show(); } }
+  };
+  ask.oninput = () => {
+    asked = { ...asked, text: ask.value.trim(), done: null };
+    clearTimeout(typing);
+    if (asked.text.length < 2) { asked.options = []; status.textContent = ""; }
+    else if (asked.text.length > 2) typing = setTimeout(look, 500);
+    show();
+  };
+  ask.onkeydown = (event) => { if (event.key === "Enter") { event.preventDefault(); look(); } };
+  show();
+}
+function drawAdding(chosen) {
+  asked = { ...asked, chosen };
+  document.getElementById("finder").innerHTML = String(chosen === undefined ? adding.finder(asked.text) : adding.form(chosen, asked.text));
+  wireAdding();
+  const target = document.querySelector(chosen === undefined ? "#q" : "#finder h2");
+  target.focus({ preventScroll: true });
+  scrollTo(0, 0);
+}
+function markVolumes(text, size) {
+  document.querySelector("#finder [name=numbers]").value = text;
+  document.getElementById("vols").innerHTML = String(adding.grid(text, size));
+}
+
 // --- los libros ---------------------------------------------------------------------------------------------------
 let stage = null, lastSeries = null; // el carrusel que hay en pantalla y la última serie que miraste
 
 function setStage(name, id, at) {
   const place = document.getElementById("stage");
-  const key = place && (name === "serie" ? `serie-${id}` : "estante");
-  const books = place && (name === "serie" ? volumeBooks(state.series.find((s) => s.id === Number(id))) : seriesBooks(state));
+  const empty = !state.series.length, key = place && (name === "serie" ? `serie-${id}` : empty ? "vacia" : "estante");
+  const books = place && (name === "serie" ? volumeBooks(state.series.find((s) => s.id === Number(id))) : empty ? ghosts() : seriesBooks(state));
   if (stage && stage.key !== key) { stage.destroy(); stage = null; }
   if (!place) return;
   if (stage) { // la misma pantalla: se conserva tal cual, con su tomo delante
@@ -65,18 +117,18 @@ function setStage(name, id, at) {
   }
   const find = (test, fallback) => { const i = books.findIndex(test); return i < 0 ? fallback : i; };
   const start = name === "serie" ? (at ? find((b) => b.n === Number(at), 0) : find((b) => b.read === "leyendo", 0))
-    : find((b) => b.s.id === lastSeries, Math.min(2, Math.floor((books.length - 1) / 2)));
+    : empty ? 3 : find((b) => b.s.id === lastSeries, Math.min(2, Math.floor((books.length - 1) / 2)));
   stage = mount(place, books, {
     start,
     onMove(book) {
-      lastSeries = book.s.id;
-      const now = document.getElementById("caption"), text = String(views.caption(book));
+      if (!book.ghost) lastSeries = book.s.id;
+      const now = document.getElementById("caption"), text = String(book.ghost ? views.emptyShelf(state) : views.caption(book));
       if (!now || now.shown === text) return;
       const focused = now.contains(document.activeElement) && document.activeElement.dataset.do;
       now.innerHTML = now.shown = text;
       if (focused) now.querySelector(`[data-do="${focused}"]`)?.focus({ preventScroll: true });
     },
-    onOpen: (book) => (book.home ? (location.hash = `#/serie/${book.s.id}`) : sheets.volume(book.s, book.n, false, state.today)),
+    onOpen: (book) => (book.ghost ? (location.hash = "#/anadir") : book.home ? (location.hash = `#/serie/${book.s.id}`) : sheets.volume(book.s, book.n, false, state.today)),
   });
   stage.key = key;
 }
@@ -112,7 +164,7 @@ async function draw() {
   }
   const page = { inicio: views.first, guardado: views.completeFirst, salud: views.health, serie: views.series, lectura: views.reading, pendiente: views.pending, prestados: views.borrowed, deseos: views.wishes, tienda: views.shop, anadir: views.add, datos: views.data }[name];
   const first = !view.querySelector(".pile"), inStage = stage?.root.contains(document.activeElement);
-  view.innerHTML = String(name === "foto" ? views.photo(state, shot, at === "inicio") : page ? page(state, id) : views.home(state, narrow.matches));
+  view.innerHTML = String(name === "foto" ? views.photo(state, shot, at === "inicio") : page ? page(state, name === "anadir" ? asked : id) : views.home(state, narrow.matches));
   const pile = view.querySelector(".pile");
   document.body.dataset.page = view.querySelector("#stage") ? (name === "serie" ? "serie" : "estante") : pile ? "pila" : name || "vacia";
   if (pile && first) pile.classList.add("enter");
@@ -128,6 +180,7 @@ async function draw() {
     if (!ask.value) ask.focus({ preventScroll: true });
     drawShop();
   }
+  if (name === "anadir") wireAdding();
   document.title = (view.querySelector("h1")?.textContent || "Estante") + " · MangaDõ";
   fillTitles();
   if (name === "foto") countPhoto();
@@ -150,6 +203,7 @@ async function go() {
   sheets.close();
   const [name] = route();
   if (name === "tienda") shopAsk = { text: "", picked: null };
+  if (name === "anadir") asked = { text: "", options: [], chosen: undefined };
   const paint = async () => {
     await draw();
     if (name !== "tienda") {
@@ -265,6 +319,19 @@ const actions = {
     if (target) { target.tabIndex = -1; target.focus({ preventScroll: true }); }
     scrollTo({ top: 0 });
   },
+  "found-pick": (el) => drawAdding(asked.options[Number(el.dataset.i)]),
+  "found-back": () => drawAdding(undefined),
+  "by-hand": () => drawAdding(null),
+  vol: (el) => {
+    const { n } = el.dataset, size = document.querySelectorAll("#vols [data-n]").length;
+    markVolumes(adding.tap(document.querySelector("#finder [name=numbers]").value, Number(n)), size);
+    document.querySelector(`#vols [data-n="${n}"]`).focus({ preventScroll: true });
+  },
+  "vol-more": (el) => {
+    const size = Number(el.dataset.size), before = document.querySelectorAll("#vols [data-n]").length;
+    markVolumes(document.querySelector("#finder [name=numbers]").value, size);
+    document.querySelector(`#vols [data-n="${before + 1}"]`)?.focus({ preventScroll: true });
+  },
   "prop-add": (el) => {
     const box = document.getElementById("props");
     box.insertAdjacentHTML("beforeend", String(views.proposal({ title: el.dataset.title || "" })));
@@ -320,12 +387,13 @@ const submits = {
   lend: (f, form) => run(() => api("POST", `series/${form.dataset.series}/tomos/${form.dataset.n}/prestamo`, f), "Préstamo apuntado"),
   numbers: (f, form) => run(() => api("PUT", `series/${form.dataset.series}/tomos`, { numbers: f.numbers }), (r) => `Apuntados: ${ranges(r.numbers)}`),
   async series(f) {
+    const { chosen } = asked;
     const mine = state.series.find((s) => !s.demo && plain(s.title) === plain(f.title));
     if (mine) {
       if (!f.numbers) { location.hash = `#/serie/${mine.id}`; return toast("Esa ya la tenías"); }
       return run(() => api("PUT", `series/${mine.id}/tomos`, { numbers: f.numbers }).then((r) => { location.hash = `#/serie/${mine.id}`; return r; }), (r) => `Ya tenías la serie. Añadidos: ${ranges(r.numbers)}`);
     }
-    return run(() => api("POST", "series", { ...f, published: number(f.published) }).then((r) => { location.hash = `#/serie/${r.id}`; return r; }), `${f.title}, a la estantería`);
+    return run(() => api("POST", "series", { ...f, published: number(f.published), ...(chosen && { cover: { id: chosen.id, original: chosen.original.slice(0, 300), lang: chosen.lang } }) }).then((r) => { location.hash = `#/serie/${r.id}`; return r; }), `${f.title}, a la estantería`);
   },
   announce: (f, form) => run(() => api("PATCH", `series/${form.dataset.series}/tomos/${f.n}`, { release_date: f.release_date }), "Apuntado. Te aviso cuando salga"),
   volume(f, form) {
@@ -444,7 +512,7 @@ document.addEventListener("keydown", (event) => {
   stage.go(Math.max(0, Math.min(stage.length - 1, to)));
 });
 
-const localActions = new Set(["tick", "skip", "first-back", "close", "volume", "shop-clear", "shop-pick", "kavita-cancel"]);
+const localActions = new Set(["tick", "skip", "first-back", "close", "volume", "shop-clear", "shop-pick", "kavita-cancel", "found-pick", "found-back", "by-hand", "vol", "vol-more"]);
 document.addEventListener("click", e => {
   const control = e.target.closest("[data-do], [data-change], [download], button[type=submit]");
   if (!control || !readOnly()) return;

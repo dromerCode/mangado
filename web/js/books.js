@@ -47,6 +47,12 @@ export function seriesBooks(state) {
   return [...books.filter((b) => b.s.summary.owned.length), ...books.filter((b) => !b.s.summary.owned.length)];
 }
 
+/** Huecos para la estantería vacía: tocar el del centro lleva a Añadir. */
+export function ghosts() {
+  const summary = { owned: [], missing: [], upcoming: [], published: 1 };
+  return Array.from({ length: 7 }, (_, i) => ({ key: `hueco-${i}`, s: { id: null, title: "", look: {}, covers: {}, volumes: [], summary }, n: 1, state: "viene", read: "sin_leer", ghost: true, label: "Añadir la primera serie" }));
+}
+
 /** Medidas de cada libro para un alto dado. `x` es su sitio en la fila de lomos, sin contar el hueco del centro. */
 export function layout(books, height, narrow) {
   const home = books[0]?.home, gap = narrow ? 4 : home ? 16 : 7;

@@ -60,8 +60,12 @@ Las copias locales comparten disco con la base. Comprueba también la copia noct
 
 ## Portadas
 
-Al apuntar una serie, el servidor busca sus portadas en [MangaDex](https://mangadex.org) y las guarda en
-`MANGADO_DATA/portadas/`. A MangaDex solo le llegan títulos y alias, nunca qué tomos tienes. Solo se ponen solas si coinciden el título y el autor; si hay duda, se queda el lomo dibujado.
+En **Añadir** escribes el título, tocas la portada de tu serie y marcas los tomos. Si no sale o no hay red, se apunta a mano.
+«Cuántos hay publicados» lo pones tú: MangaDex cuenta la edición japonesa.
+
+Las portadas vienen de [MangaDex](https://mangadex.org) y se guardan en `MANGADO_DATA/portadas/`. A MangaDex solo le llegan
+títulos, alias y lo que escribes en ese buscador, nunca qué tomos tienes. En las series que no eliges tú (de una foto, a mano o
+importadas) solo se ponen solas si coinciden el título y el autor; si hay duda, se queda el lomo dibujado.
 En **Editar → Elegir portadas** puedes corregirla o dejarla sin portadas. En cada tomo, **Poner mi foto** manda sobre
 la de MangaDex. Cada serie usa un solo idioma: español si están todos los que tienes, y si no el original.
 La carpeta no entra en el JSON ni en las copias SQLite. Las de MangaDex se vuelven a bajar solas; tus fotos no:

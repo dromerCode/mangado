@@ -1,6 +1,7 @@
 // Las pantallas. Cada una recibe el estado y devuelve HTML; no guardan nada.
 import { day, daysTo, euros, html, longDay, month, plural, ranges, raw } from "./lib.js";
 import { look, seriesBooks, titleSize, volumeBooks } from "./books.js";
+import { STATUS, finder, form } from "./adding.js";
 import { ICONS, demoTag, field, thumb } from "./parts.js";
 import { labels, readingSummary } from "./reading.js";
 import { byISBN } from "./isbn.js";
@@ -9,7 +10,6 @@ import { FONTS } from "./spine.js";
 
 const top = (extra) => html`<header class="top"><a class="brand" href="#/">MangaDõ</a>${extra}</header>`;
 const back = (href, label) => html`<a class="link" href="${href}">${ICONS.back}${label}</a>`;
-const STATUS = { abierta: "Sigue saliendo", completa: "Terminada", pausada: "En pausa" };
 
 /** Cuándo sale un tomo apuntado. */
 const release = (s, n) => s.volumes.find((v) => v.number === n)?.release_date;
@@ -49,12 +49,16 @@ function pile(state) {
   })}</div>`;
 }
 
+/** Lo que se lee bajo los huecos cuando aún no hay nada. */
+export const emptyShelf = (state) => html`<h1 tabindex="-1">La estantería está vacía</h1>
+  <p class="how">Busca tu primera serie y ponla en su sitio.</p>
+  <p class="row"><a class="btn pink" href="#/anadir">Añadir una serie</a>${!state.wishes.length && html`<a class="btn" href="#/inicio">Primera balda</a>`}</p>
+  <p class="row"><button class="link" data-do="demo-load">Ver con datos de ejemplo</button></p>`;
+
 export function home(state, narrow) {
   const { stats, series } = state;
   if (!series.length) return html`${top(html`<a class="link" href="#/datos">Datos</a>`)}
-    <h1>La estantería está vacía</h1>
-    <p class="lead">Hazle una foto a la tuya o apunta la primera serie a mano.</p>
-    <p class="row" style="margin-top:22px">${!state.wishes.length && html`<a class="btn pink" href="#/inicio">Primera balda</a>`}<a class="btn" href="#/anadir">Añadir a mano</a><button class="btn" data-do="demo-load">Ver con datos de ejemplo</button></p>`;
+    <div id="stage" class="stage" role="group" aria-label="Estantería vacía"></div><div id="caption"></div>`;
   return html`<header class="top"><a class="brand" href="#/">MangaDõ<small class="soft">${plural(stats.volumes, "tomo", "tomos")}</small></a>
       <span class="row"><a class="link" href="#/lectura">Leyendo</a><a class="link" href="#/datos">Datos</a></span></header>
     <h1 class="hidden">Estantería, ${plural(stats.volumes, "tomo", "tomos")} en ${plural(stats.series, "serie", "series")}</h1>
@@ -170,23 +174,18 @@ function answer(state, s, n) {
     ${!digital && says === "falta-sin-datos" && html`<p style="font-size:16px">Tengo apuntados ${s.summary.published} publicados, así que no sé si el ${n} existe.</p>`}${buy}</div>`;
 }
 
-export function add(state) {
+export function add(state, { text = "", chosen } = {}) {
   const { reads } = state.recognizer;
   const what = reads.includes("texto") ? "Leo los títulos y números de los lomos y los códigos de barras, aquí mismo, sin enviar la foto a nadie. Me equivoco a menudo: nada entra hasta que lo confirmas."
     : reads.length ? "Solo leo códigos de barras. Los lomos los escribes tú mirando la foto."
       : "Ahora mismo no hay reconocimiento activo: la foto te sirve de guía y tú escribes los tomos.";
   return html`${top("")}<h1>Añadir</h1>
-    <div class="two"><div class="lens"><h2>Con una foto</h2><p class="soft">${what}</p>
+    <div class="two"><section class="finder" id="finder">${chosen === undefined ? finder(text) : form(chosen, text)}</section>
+    <div class="lens"><h2>Con una foto</h2><p class="soft">${what}</p>
       <div class="row"><label class="btn pink">${ICONS.camera}Hacer foto<input class="hidden" type="file" accept="image/*" capture="environment" data-change="photo"></label>
       <label class="btn">Elegir una<input class="hidden" type="file" accept="image/*" data-change="photo"></label></div>
       ${state.photos.length > 0 && html`<ul class="list" style="margin-top:16px">${state.photos.map((p) => html`<li><a class="grow link" href="#/foto/${p.id}">Foto del ${day(p.created_at.slice(0, 10))} a las ${p.created_at.slice(11, 16)}, sin confirmar</a></li>`)}</ul>`}</div>
-    <section><h2>A mano</h2><form data-submit="series" style="margin-top:14px">
-      ${field("Serie", html`<input name="title" list="titles" required maxlength="200" autocomplete="off" placeholder="Título">`)}
-      ${field("Tomos que tienes", html`<input name="numbers" autocomplete="off" placeholder="1-12, 14">`, "Vacío si aún no tienes ninguno")}
-      ${field("Cuántos hay publicados", html`<input name="published" type="number" inputmode="numeric" min="0" max="999">`)}
-      <details><summary>Más datos</summary><div class="pair">${field("Editorial", html`<input name="publisher" maxlength="100">`)}${field("Autor", html`<input name="author" maxlength="200">`)}
-        ${field("La serie", html`<select name="status">${Object.entries(STATUS).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select>`)}</div></details>
-      <button class="btn main">Guardar serie</button></form></section></div>
+    </div>
     <datalist id="titles"></datalist>`;
 }
 

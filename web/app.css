@@ -242,6 +242,8 @@ input::placeholder, .prop.off > div { opacity: 1 }
   outline: 3px solid #111; outline-offset: 2px; box-shadow: 0 0 0 6px white; z-index: 3;
 }
 main:focus-visible { outline: 3px solid var(--ink); outline-offset: -4px }
+/* Los títulos reciben el foco para que se lean al cambiar de página, pero no se pulsan: sin marco. */
+:is(h1, h2)[tabindex="-1"]:focus-visible { outline: 0; box-shadow: none }
 .shop .grid .falta { border: 2px dashed currentColor }
 @media (forced-colors: active) { :focus-visible { outline-color: Highlight !important } }
 
@@ -254,3 +256,29 @@ main:focus-visible { outline: 3px solid var(--ink); outline-offset: -4px }
 #caption .btn { min-height: 44px }
 h1 + .row { margin-top: 14px }
 html:has(body:is([data-page=serie], [data-page=estante])) { scroll-padding-bottom: 70px }
+
+/* ---- apuntar una serie ---- */
+.finder { display: grid; gap: 12px; align-content: start; margin-top: 22px }
+#q { min-height: 58px; font-size: 20px }
+#q::-webkit-search-cancel-button { filter: grayscale(1) brightness(.6) }
+#q-status:empty { display: none }
+.finds { list-style: none; padding: 0; margin: 4px 0 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 20px 14px }
+.find { display: block; width: 100%; text-align: left; text-decoration: none; overflow-wrap: anywhere }
+.find strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 8px; font-size: 15px; line-height: 1.2 }
+.find small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; font-size: 13px; line-height: 1.25 }
+.cover { display: block; aspect-ratio: .68; border-radius: 3px; overflow: hidden; background: var(--hole); box-shadow: 0 8px 14px -6px var(--shadow); transition: transform .25s var(--ease) }
+.cover img { display: block; width: 100%; height: 100%; object-fit: cover }
+.find:is(:hover, :focus-visible) .cover { transform: translateY(-5px) rotate(-1deg) }
+.find.mine .cover { opacity: .5 }
+.find.mine small { color: var(--ink); font-weight: 700 }
+.chosen { display: flex; gap: 18px; align-items: end; margin-bottom: 8px }
+.chosen .cover { flex: none; width: 112px }
+.chosen h2 { font-size: 28px; overflow-wrap: anywhere }
+.chosen p { margin-top: 6px }
+.finder legend { padding: 0 }
+.finder .confirm { margin-top: 0 }
+.vols { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px }
+.vol { min-height: 46px; border-radius: 4px; border: 1.5px dashed var(--control); font-weight: 700; transition: transform .15s var(--ease) }
+.vol[aria-pressed=true] { background: var(--ink); border: 1.5px solid var(--ink); color: var(--paper) }
+.vol:active { transform: translateY(-3px) }
+.vol.more { border-style: none; text-decoration: underline; text-underline-offset: 3px }

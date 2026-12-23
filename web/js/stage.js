@@ -34,10 +34,10 @@ function faces(book) {
   return html`<span class="shade"></span><span class="turn" style="${css(`--bg:${face.bg};--on:${face.ink};--font:'${FONTS[face.font]}'`)}">
     ${behind(book).reverse().map((url, i, all) => html`<span class="fan" style="${css(`background-image:url(${url});--i:${all.length - i}`)}"></span>`)}
     <span class="back"></span><span class="pages"></span>
-    <span class="front${face.image ? "" : " drawn"}" style="${css(front)}">${!face.image && html`<b>${s.title}</b><i>${home ? "" : n}</i>`}</span>
+    <span class="front${face.image ? "" : " drawn"}" style="${css(front)}">${!face.image && !book.ghost && html`<b>${s.title}</b><i>${home ? "" : n}</i>`}</span>
     <span class="side${face.image ? "" : " drawn"}" style="${css(face.image ? "" : drawnSpine)}">${face.image && html`<span class="art" style="${css(`background-image:url(${face.image})`)}"></span>`}
-      <span class="name">${s.title}</span>${date && html`<span class="date">${day(date)}</span>`}<span class="count">${mark && html`<em>${mark}</em>`}${count}</span></span>
-    <span class="edge"></span></span>`;
+      <span class="name">${s.title}</span>${date && html`<span class="date">${day(date)}</span>`}<span class="count">${mark && html`<em>${mark}</em>`}${!book.ghost && count}</span></span>
+    <span class="edge">${book.ghost && "+"}</span></span>`;
 }
 const signature = (b) => JSON.stringify([b.label, b.state, look(b.s, b.n), b.s.look, behind(b), b.s.summary.owned.length]);
 
@@ -74,7 +74,7 @@ export function mount(root, list, { start = 0, enter = true, onMove = () => {}, 
     const sign = signature(b);
     if (found.sign !== sign) {
       found.sign = sign;
-      found.el.className = `book ${b.state}${b.home ? " home" : ""}`;
+      found.el.className = `book ${b.state}${b.home ? " home" : ""}${b.ghost ? " ghost" : ""}`;
       found.el.setAttribute("aria-label", b.label);
       found.el.innerHTML = String(faces(b));
       size(found.el, b);

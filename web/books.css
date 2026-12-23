@@ -46,6 +46,10 @@
 .book:is(.falta, .viene, .digital):not(.home) .edge { display: block; border-color: var(--rim) }
 .book.viene .date { display: block; top: 10px; left: 50%; transform: translateX(-50%); writing-mode: vertical-rl; font: 700 12px/1 var(--ui); white-space: nowrap }
 
+.book.ghost { cursor: pointer }
+.book.ghost:not(.home) :is(.front, .shade) { display: none }
+.book.ghost:not(.home) .edge { display: grid; place-items: center; background: var(--gap); color: var(--obi); font: 500 calc(var(--w) * .34)/1 var(--ui) }
+
 /* ---- pie ---- */
 #caption { text-align: center; padding: 0 16px; min-height: 172px }
 #caption :is(h1, h2) { font: 700 clamp(26px, 3vw, 38px)/1.1 var(--title); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere }
