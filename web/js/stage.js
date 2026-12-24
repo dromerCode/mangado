@@ -1,7 +1,6 @@
 // El carrusel de libros. Se monta una vez: los cambios de tamaño y de datos retocan lo que hay, no lo rehacen.
 import { centre, layout, look, place, titleSize, windowOf } from "./books.js";
-import { day, html, raw } from "./lib.js";
-import { marks } from "./reading.js";
+import { html, raw } from "./lib.js";
 import { FONTS, artwork } from "./spine.js";
 
 const REACH = 15, WAIT = 1200, STEP = 40, GLIDE = 120; // libros a cada lado · ms de espera · px de rueda por libro · ms de frenada
@@ -19,14 +18,13 @@ function load(url) {
   return seen.get(url);
 }
 const css = (text) => raw(String(text).replace(/"/g, "&quot;"));
-const total = (s) => Math.max(1, s.summary.published, ...s.summary.owned, ...s.summary.upcoming);
+const total = (s) => Math.max(1, ...s.summary.owned, ...s.summary.wanted);
 
 /** Las portadas que asoman detrás en el estante. */
 const behind = (book) => (book.home ? Object.keys(book.s.covers || {}).map(Number).filter((n) => n > book.n).slice(0, 2).map((n) => look(book.s, n).image) : []);
 
 function faces(book) {
-  const { s, n, state, home } = book, face = look(s, n), mark = !home && book.read !== "sin_leer" ? marks[book.read] : "";
-  const date = state === "viene" && !home && s.volumes.find((v) => v.number === n)?.release_date;
+  const { s, n, home } = book, face = look(s, n);
   const drawnFront = `background-image:${artwork(s, 1, 264, DRAWN.height)}`;
   const drawnSpine = `background-image:${artwork(s, total(s), DRAWN.unit, DRAWN.height)};background-size:${total(s) * 100}% 100%;background-position:${total(s) > 1 ? ((Math.min(n, total(s)) - 1) / (total(s) - 1)) * 100 : 0}% 0`;
   const front = face.image ? `background-image:url(${face.image})` : drawnFront;
@@ -36,10 +34,10 @@ function faces(book) {
     <span class="back"></span><span class="pages"></span>
     <span class="front${face.image ? "" : " drawn"}" style="${css(front)}">${!face.image && !book.ghost && html`<b>${s.title}</b><i>${home ? "" : n}</i>`}</span>
     <span class="side${face.image ? "" : " drawn"}" style="${css(face.image ? "" : drawnSpine)}">${face.image && html`<span class="art" style="${css(`background-image:url(${face.image})`)}"></span>`}
-      <span class="name">${s.title}</span>${date && html`<span class="date">${day(date)}</span>`}<span class="count">${mark && html`<em>${mark}</em>`}${!book.ghost && count}</span></span>
+      <span class="name">${s.title}</span><span class="count">${!book.ghost && count}</span></span>
     <span class="edge">${book.ghost && "+"}</span></span>`;
 }
-const signature = (b) => JSON.stringify([b.label, b.state, look(b.s, b.n), b.s.look, behind(b), b.s.summary.owned.length]);
+const signature = (b) => JSON.stringify([b.label, b.state, look(b.s, b.n), behind(b), b.s.summary.owned.length]);
 
 export function mount(root, list, { start = 0, enter = true, onMove = () => {}, onOpen = () => {} } = {}) {
   let g, books = list, pos = 0, goal = 0, told = null, frame = 0, last = 0, ready = false, gone = false;

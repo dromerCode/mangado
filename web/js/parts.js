@@ -9,14 +9,8 @@ export const ICONS = {
   camera: icon('<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/>'),
   bars: icon('<path d="M4 5v14M8 5v14M11 5v14M15 5v14M20 5v14"/>'),
   arrow: icon('<path d="M13 5l7 7-7 7M20 12H4"/>'),
-  down: icon('<path d="m6 9 6 6 6-6"/>'),
   search: icon('<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>'),
-  reading: icon('<path d="M12 7Q8 4 2 5v14q6-1 10 2 4-3 10-2V5q-6-1-10 2v14M18 5v7l-2-1-2 1V6"/>'),
-  data: icon('<path d="M3 20h18M5 16v-4h3v4m3 0V4h3v12m3 0V8h3v8"/>'),
-  sin_leer: icon('<circle cx="12" cy="12" r="8"/>'),
-  leyendo: icon('<path d="M6 3h12v18l-6-4-6 4z" fill="currentColor"/>'),
-  leido: icon('<path d="m3 13 6 6L21 5" stroke-width="3"/>'),
-  pencil: icon('<path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/>'),
+  gear: icon('<path d="M3 7h9m6 0h3M3 17h3m6 0h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/>'),
   close: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
 };
 
@@ -33,21 +27,18 @@ export const scanGuide = raw(`<svg class="scan-guide" viewBox="0 0 320 118" aria
   </g>`).join("")}
 </svg>`);
 
-/** Un tomo en pequeño, para las listas. `state`: tienes | falta | viene. */
+/** Un tomo en pequeño, para las listas. `state`: tienes | falta. */
 export function thumb(s, n, state = "tienes") {
   const face = look(s, n);
   return html`<span class="thumb ${state}" aria-hidden="true" style="--bg:${face.bg};--on:${face.ink}">${face.image && html`<img src="${face.image}" alt="" loading="lazy">`}<b>${n}</b></span>`;
 }
 
 export const field = (label, control, hint) => html`<label class="field"><span>${label}</span>${control}${hint && html`<small>${hint}</small>`}</label>`;
-export const demoTag = (item) => item.demo ? html`<span class="tag">ejemplo</span>` : "";
 
 export const tabs = {
   "": icon('<path d="M2 21h20M3 3h4v15H3zM8 6h4v12H8zM13 5l4-1 4 13-4 1zM4 7h2m4 8h1"/>'),
-  pendiente: icon('<path d="M4 4h16v16H4zM8 2v4m8-4v4M4 9h16m-12 5 3 3 5-5"/>'),
   anadir: icon('<path d="M12 4v16M4 12h16" stroke-width="2.7"/>'),
-  deseos: icon('<path d="M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13z"/>'),
-  tienda: icon('<path d="M2 10l2-7h16l2 7q-2.5 5-5 0-2.5 5-5 0-2.5 5-5 0-2.5 5-5 0zM4 13v8h16v-8M9 21v-6h5v6M8 3l-1 7m10 0-1-7"/>'),
+  quiero: icon('<path d="M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13z"/>'),
 };
 
 export const heading = (title, scene) => html`<div class="ledge"><h1 tabindex="-1">${title}</h1>${cat(scene)}</div>`;

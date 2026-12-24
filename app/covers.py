@@ -14,7 +14,7 @@ import time
 import unicodedata
 import urllib.request
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -324,8 +324,8 @@ class Covers:
                    "VALUES (?,?,?,?,?,?,?)", (series_id, source_id, original, origin, state, manual, query))
 
     def _download(self, series: dict, row: dict) -> int:
-        summary = core.summarize(series, date.today())
-        wanted = {*summary["owned"], *summary["missing"], *summary["upcoming"], *series.get("kavita", {}).get("numbers", [])}
+        summary = core.summarize(series)
+        wanted = {*summary["owned"], *summary["wanted"]}
         fresh = row["checked_at"] and datetime.now() - datetime.fromisoformat(row["checked_at"]) < STALE
         absent = set(json.loads(row["absent"])) if fresh else set()
         with self.store.open() as db:

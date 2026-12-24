@@ -15,7 +15,7 @@
     {"src":"/icons/maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
   ],
   "shortcuts": [
-    {"name":"Modo tienda","url":"/#/tienda"},
-    {"name":"Huecos","url":"/#/pendiente"}
+    {"name":"¿Lo tengo?","url":"/#/anadir"},
+    {"name":"Quiero","url":"/#/quiero"}
   ]
 }

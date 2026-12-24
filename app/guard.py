@@ -76,7 +76,7 @@ class Guard:
                 out = MutableHeaders(scope=message)
                 for key, value in HEADERS.items():
                     out[key] = value
-                if re.match(r"/api/(fotos|exportar)", path):
+                if re.match(r"/api/exportar", path):
                     out["Cache-Control"] = "no-store"
                 elif path.startswith("/api/portadas/") and message["status"] == 200:  # el nombre es la huella: no cambia nunca
                     out["Cache-Control"] = "private, max-age=31536000, immutable"
@@ -95,9 +95,9 @@ class Guard:
                 refused = 413, too_big
         if not refused and scope["method"] == "POST":
             kind = headers.get("content-type", "").split(";")[0].strip().lower()
-            if path in {"/api/importar", "/api/inicio", "/api/kavita/preview", "/api/kavita/apply"} and kind != "application/json":
-                refused = 415, "Envía un archivo JSON"
-            if path in {"/api/fotos", "/api/portadas"} and kind != "multipart/form-data":
+            if path in {"/api/importar", "/api/apuntar"} and kind != "application/json":
+                refused = 415, "Envía JSON"
+            if path == "/api/portadas" and kind != "multipart/form-data":
                 refused = 415, "Envía la foto como archivo"
         if refused:
             return await JSONResponse({"detail": refused[1]}, refused[0])(scope, receive, dressed)

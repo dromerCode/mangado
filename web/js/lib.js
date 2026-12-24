@@ -48,15 +48,19 @@ export function toast(message, undo) {
 }
 
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-export const euros = (n) => n.toLocaleString("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: Number.isInteger(n) ? 0 : 2 });
-const asDate = (iso) => new Date(`${iso}T12:00:00`);
-export const day = (iso) => asDate(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
-export const longDay = (iso) => asDate(iso).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
-export const month = (iso) => asDate(`${iso.slice(0, 7)}-01`).toLocaleDateString("es-ES", { month: "long", year: "numeric" });
-export const daysTo = (iso, today) => Math.round((asDate(iso) - asDate(today)) / 864e5);
 export function ranges(numbers) {
   const runs = [];
   for (const n of numbers) runs.length && n === runs.at(-1)[1] + 1 ? (runs.at(-1)[1] = n) : runs.push([n, n]);
   return runs.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(", ");
 }
-export const number = (text) => (String(text ?? "").trim() === "" ? null : Number(String(text).replace(",", ".")));
+/** «1-3, 5» → [1, 2, 3, 5]. Lo que no se entiende se salta: la última palabra la tiene el servidor. */
+export function numbersIn(text) {
+  const out = new Set();
+  for (const part of text.replace(/\s*-\s*/g, "-").split(/[,;\s]+/)) {
+    const match = part.match(/^(\d{1,3})(?:-(\d{1,3}))?$/);
+    if (match) for (let n = Number(match[1]), end = Number(match[2] ?? match[1]); n <= end; n++) out.add(n);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+/** Los huecos de una serie larga no caben en una línea. */
+export const short = (numbers) => { const parts = ranges(numbers).split(", "); return parts.length > 6 ? `${parts.slice(0, 6).join(", ")}…` : parts.join(", "); };

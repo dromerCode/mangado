@@ -1,7 +1,7 @@
 """Copias de la base de datos dentro de la carpeta de datos (copias/) y vuelta atrás.
 
 Una por día, la del último cambio de ese día. Si nada ha cambiado no se hace otra: así las N que se guardan son N días
-distintos y una colección quieta no va empujando fuera las buenas. Las fotos sin confirmar no entran.
+distintos y una colección quieta no va empujando fuera las buenas.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from .storage_paths import database, directory, private_file, regular
+from .storage_paths import database, directory, private_file
 
 log = logging.getLogger("uvicorn.error")
 KEEP = 14
@@ -45,7 +45,7 @@ def check(path: Path) -> None:
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     except sqlite3.Error as error:
         raise BackupError(f"{path.name} no se puede leer: {error}") from error
-    if not {"series", "volumes", "wishes", "meta", "photos"} <= tables:
+    if not {"series", "volumes"} <= tables:
         raise BackupError(f"{path.name} no es una base de datos de MangaDõ")
 
 
@@ -127,7 +127,7 @@ class Backups:
             return target
 
     def attempt(self) -> None:
-        """La automática: un fallo (disco lleno, permisos) se cuenta en la pantalla de Datos, pero no tumba la app."""
+        """La automática: un fallo (disco lleno, permisos) se cuenta en Ajustes, pero no tumba la app."""
         try:
             made = self.today()
             self.error = None
@@ -169,7 +169,6 @@ class Backups:
             raise BackupError(f"No hay ninguna copia llamada {name}")
         with self.in_use(exclusive=True):
             database(self.db)
-            directory(self.folder / "fotos")
             check(source)
             fresh = self.folder / ".mangado.db.restaurando"
             self._write(source, fresh)  # primero esta: guardar la actual puede rotar justo la que se ha pedido
@@ -183,14 +182,6 @@ class Backups:
                         with self.db.open("rb") as src, before.open("xb") as dst:
                             os.fchmod(dst.fileno(), 0o600)
                             shutil.copyfileobj(src, dst)
-                with closing(sqlite3.connect(fresh)) as db, db:  # fotos sin confirmar que ya no tienen archivo
-                    for (photo,) in db.execute("SELECT id FROM photos").fetchall():
-                        if not re.fullmatch(r"[0-9a-f]{16}", photo):
-                            raise BackupError("Identificador de foto no válido")
-                        image = self.folder / "fotos" / f"{photo}.jpg"
-                        regular(image)
-                        if not image.exists():
-                            db.execute("DELETE FROM photos WHERE id=?", (photo,))
                 for tail in ("-journal", "-wal", "-shm"):  # restos de la base anterior: se aplicarían a la nueva
                     self.db.with_name(self.db.name + tail).unlink(missing_ok=True)
                 os.replace(fresh, self.db)

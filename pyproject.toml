@@ -8,19 +8,13 @@ dependencies = [
   "uvicorn>=0.32",
   "python-multipart>=0.0.20",
   "pillow>=11",
-  "rapidfuzz>=3.10",
-  "zxing-cpp>=2.3",
-  "rapidocr-onnxruntime==1.4.4",
-  "opencv-python-headless>=4.10",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "httpx>=0.27"]
+dev = ["pytest>=8", "httpx>=0.27", "zxing-cpp>=2.3", "numpy>=2"]  # los dos últimos dibujan códigos de barras para las pruebas
 
 [tool.uv]
 package = false
-# rapidocr pide opencv-python (con ventanas y libGL); en un servidor basta la versión headless.
-override-dependencies = ["opencv-python ; sys_platform == 'never'"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

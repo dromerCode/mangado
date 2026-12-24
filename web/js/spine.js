@@ -19,14 +19,10 @@ export function hash(text) {
   return h >>> 0;
 }
 
-/** El aspecto de una serie: lo que se haya elegido a mano y, para lo demás, algo estable sacado del título. */
-export function lookOf(series) {
-  const h = hash(series.title), look = series.look || {};
-  return {
-    color: (look.color ?? h) % COLORS.length,
-    motif: MOTIFS.includes(look.motif) ? look.motif : MOTIFS[(h >>> 8) % MOTIFS.length],
-    font: (look.font ?? h >>> 16) % FONTS.length,
-  };
+/** El aspecto de una serie sin portada: siempre el mismo, sacado del título. */
+export function lookOf({ title }) {
+  const h = hash(title);
+  return { color: h % COLORS.length, motif: MOTIFS[(h >>> 8) % MOTIFS.length], font: (h >>> 16) % FONTS.length };
 }
 
 function dice(seed) {

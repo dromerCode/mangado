@@ -1,4 +1,5 @@
-// Búsqueda del modo tienda. Puro y local: responde sin red, que en una tienda no siempre hay.
+// «¿Lo tengo?». Puro y local: responde sin red, que en una tienda no siempre hay.
+import { numbersIn } from "./lib.js";
 
 export function plain(text) {
   return text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\u3040-\u9fff]+/g, " ").trim();
@@ -18,23 +19,9 @@ function find(query, series) {
     .filter((r) => r.score > 0).sort((a, b) => b.score - a.score || a.series.title.localeCompare(b.series.title));
 }
 
-/** «vinland 12» → series que casan y el tomo 12. Si el número es parte del título («mob psycho 100»), no es un tomo. */
+/** «vinland 12» → la serie y el tomo 12; también vale «vinland 1-12, 14». Si el número es del título («mob psycho 100»), no es un tomo. */
 export function search(text, series) {
-  const query = plain(text);
-  const whole = find(query, series);
-  const match = query.match(/^(.*\S)\s+(\d{1,3})$/);
-  if (match && !whole.some((r) => r.score >= 2)) {
-    const byTitle = find(match[1], series);
-    if (byTitle.length) return { results: byTitle.map((r) => r.series), number: Number(match[2]) };
-  }
-  return { results: whole.map((r) => r.series), number: null };
-}
-
-/** La respuesta a «¿lo tengo?». */
-export function verdict(series, number) {
-  const { owned, upcoming, published } = series.summary;
-  if (owned.includes(number)) return "tienes";
-  if (upcoming.includes(number)) return "no-ha-salido";
-  // Por encima de lo que sabemos publicado: seguro que no lo tienes, pero puede que ni exista.
-  return number > published ? "falta-sin-datos" : "falta";
+  const whole = find(plain(text), series), match = text.trim().match(/^(.*?\S)\s+(\d{1,3}(?:\s*[-,]\s*\d{1,3})*)$/);
+  if (!match || whole.some((r) => r.score >= 2)) return { results: whole.map((r) => r.series), numbers: [], title: text.trim() };
+  return { results: find(plain(match[1]), series).map((r) => r.series), numbers: numbersIn(match[2]), title: match[1] };
 }

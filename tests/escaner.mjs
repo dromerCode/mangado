@@ -22,13 +22,13 @@ const row = (page, isbn) => page.locator(`#scans li[data-isbn="${isbn}"]`);
 
 try {
   const page = await open({ permissions: ["camera"] });
-  step("la cámara lee sola el código y sale el tomo con su portada");
+  step("con el permiso dado, la cámara se abre sola y contesta en grande");
   await page.goto(url);
-  await page.getByRole("link", { name: "Escanear códigos" }).tap();
+  await page.getByRole("link", { name: "Añadir tomos" }).tap();
   await row(page, FRIEREN).waitFor();
   await page.waitForFunction((isbn) => document.querySelector(`[data-isbn="${isbn}"] [name=title]`)?.value === "Frieren", FRIEREN);
   assert.equal(await row(page, FRIEREN).locator("[name=number]").inputValue(), "3");
-  await says(page, "Frieren 3. Pasa el siguiente.");
+  await says(page, "No lo tienesFrieren 3");
   await page.waitForFunction(() => document.querySelector("#scans img")?.naturalWidth > 0);
   await page.waitForTimeout(900);
   assert.equal(await page.locator("#scans li").count(), 1, "el mismo código delante de la cámara no se repite");
@@ -37,26 +37,24 @@ try {
   await row(page, FRIEREN).getByRole("button", { name: "Quitar Frieren" }).tap();
   await page.waitForTimeout(1200);
   assert.equal(await page.locator("#scans li").count(), 0);
-  await page.fill("[name=code]", FRIEREN);
-  await page.getByRole("button", { name: "Buscar" }).tap();
-  await says(page, "Frieren 3. Pasa el siguiente.");
 
-  step("foto del código, cifras a mano y uno que no conoce nadie");
+  step("cifras a mano, foto del código y uno que no conoce nadie");
+  await page.fill("#q", FRIEREN);
+  await says(page, "No lo tienesFrieren 3");
+  assert.equal(await page.inputValue("#q"), "", "un código escrito es como uno escaneado");
   await page.setInputFiles("[data-change=scan-photo]", `${tmp}/foto.png`);
   await page.waitForFunction((isbn) => document.querySelector(`[data-isbn="${isbn}"] [name=title]`)?.value === "Akira", AKIRA);
-  await page.fill("[name=code]", "978-84-16604-15-0");
-  await page.getByRole("button", { name: "Buscar" }).tap();
-  await page.getByText("Revisa las cifras").waitFor();
-  await page.fill("[name=code]", "978-84-16604-15-9");
-  await page.getByRole("button", { name: "Buscar" }).tap();
+  await page.fill("#q", "978-84-16604-15-0");
+  await page.getByText("Escribe las 13 cifras").waitFor();
+  await page.fill("#q", "978-84-16604-15-9");
   await row(page, OTHER).getByText("No lo conozco").waitFor();
   await page.waitForTimeout(600);
-  await says(page, "No conozco ese código"); // la cámara, que sigue viendo el de antes, no pisa el mensaje
+  await says(page, "No lo conozco"); // la cámara, que sigue viendo el de antes, no pisa el mensaje
   await page.evaluate(() => { document.getElementById("toast").classList.remove("on"); scrollTo(0, 0); });
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
-  await page.screenshot({ path: `${out}/15-escanear.png` });
-  await page.getByRole("button", { name: "Añadir 3 tomos" }).tap();
+  await page.screenshot({ path: `${out}/09-escanear.png` });
+  await page.getByRole("button", { name: "Los tengo" }).tap();
   await page.getByText("Falta saber qué es este").waitFor();
   assert.equal((await state(page)).series.length, 0);
 
@@ -66,36 +64,49 @@ try {
   await page.reload();
   await page.waitForSelector("#scans li");
   assert.equal(await row(page, OTHER).locator("[name=title]").inputValue(), "Kill la Kill");
-  const live = () => page.evaluate(() => document.getElementById("video")?.srcObject?.active ?? false);
-  await page.waitForFunction(() => document.getElementById("video")?.srcObject?.active);
-  await page.evaluate(() => { window.track = document.getElementById("video").srcObject.getTracks()[0]; location.hash = "#/anadir"; });
-  await page.waitForSelector("#q");
+  const watching = () => page.waitForFunction(() => document.getElementById("video")?.srcObject?.active);
+  const track = () => page.evaluate(() => { window.track = document.getElementById("video").srcObject.getTracks()[0]; });
+  await watching();
+  await track();
+  await page.locator('nav a[href="#/quiero"]').tap();
+  await page.getByRole("heading", { name: "Quiero" }).waitFor();
   assert.equal(await page.evaluate(() => window.track.readyState), "ended", "la cámara se apaga al salir");
-  assert.equal(await live(), false);
+  await page.locator('nav a[href="#/anadir"]').tap();
+  await watching();
+  await track();
+  await page.fill("#q", "nana");
+  await page.waitForFunction(() => window.track.readyState === "ended", null, { timeout: 2000 }); // y al ponerte a escribir
+  await page.fill("#q", "");
+  await page.getByRole("button", { name: "Escanear códigos" }).tap();
+  await watching();
 
   step("quitar uno, guardar y volver a escanear lo que ya tienes");
-  await page.getByRole("link", { name: "Escanear códigos" }).tap();
   await row(page, AKIRA).getByRole("button", { name: "Quitar Akira" }).tap();
-  await page.getByRole("button", { name: "Añadir 2 tomos" }).tap();
+  await page.getByRole("button", { name: "Los tengo" }).tap();
   await page.getByText("2 tomos nuevos en la estantería").waitFor();
   assert.deepEqual((await state(page)).series.map((s) => [s.title, s.summary.owned]).sort(), [["Frieren", [3]], ["Kill la Kill", [1]]]);
-  await page.goto(`${url}/#/escanear`);
-  await row(page, FRIEREN).getByText("Ya lo tienes").waitFor();
+  await page.goto(`${url}/#/anadir`);
+  await says(page, "Lo tienesFrieren 3");
   assert.equal(await page.locator("#scan-save").isVisible(), false);
 
-  step("sin permiso de cámara se puede seguir");
+  step("en la tienda: lo escaneado también puede ir a Quiero");
+  await page.setInputFiles("[data-change=scan-photo]", `${tmp}/foto.png`);
+  await says(page, "No lo tienesAkira");
+  await page.getByRole("button", { name: "Lo quiero" }).tap();
+  await page.getByText("en Quiero").waitFor();
+  const akira = (await state(page)).series.find((s) => s.title === "Akira");
+  assert.deepEqual([akira.summary.owned, akira.summary.wanted.length], [[], 1]);
+
+  step("sin permiso de cámara no la pide sola y se puede seguir");
   const shy = await open({ permissions: [] });
-  await shy.goto(`${url}/#/escanear`);
+  await shy.goto(`${url}/#/anadir`);
+  await shy.waitForTimeout(500);
+  assert.equal(await shy.locator("#scan-says").textContent(), "");
+  await shy.getByRole("button", { name: "Escanear códigos" }).tap();
   await says(shy, "Hazle una foto al código");
   assert.equal(await shy.locator("#eye").isVisible(), false);
-  assert.equal(await shy.getByRole("button", { name: "Abrir la cámara" }).isVisible(), true);
+  assert.equal(await shy.getByText("Foto del código").isVisible(), true);
 
-  step("en el PC cabe a dos columnas");
-  const desk = await open({ viewport: { width: 1280, height: 860 }, isMobile: false, deviceScaleFactor: 1, colorScheme: "dark", permissions: ["camera"] });
-  await desk.goto(`${url}/#/escanear`);
-  await row(desk, FRIEREN).waitFor();
-  await desk.waitForTimeout(500);
-  await desk.screenshot({ path: `${out}/16-escanear-pc.png` });
   assert.deepEqual(errors, []);
   console.log("Todo bien");
 } finally { await browser.close(); }

@@ -24,16 +24,16 @@ try {
     page.on("pageerror", (e) => errors.push(e.message));
     const serie = (id, title, total) => {
       const owned = Array.from({ length: total }, (_, i) => i + 1).filter((n) => n !== 7);
-      return { id, title, author: "", original: "", alt: [], look: {}, covers: {}, volumes: owned.map((number) => ({ number, owned: 1 })), summary: { owned, missing: [7], published: total, upcoming: [] } };
+      return { id, title, author: "", original: "", alt: [], covers: {}, volumes: owned.map((number) => ({ number, owned: 1 })), summary: { owned, wanted: [7], gaps: [7] } };
     };
     const series = [...Array.from({ length: 299 }, (_, i) => serie(i + 1, "Balda " + String(i).padStart(3, "0") + " Norte", 25)), serie(300, "Una Pieza", 110)];
-    const state = { today: "2026-12-22", series, stats: { series: 300, volumes: 7285, missing: 300 }, wishes: [], notices: [] };
+    const state = { series, covers_busy: false, backup: {} };
     await page.route("**/api/**", (r) => r.fulfill({ json: r.request().url().endsWith("estado") ? state : [] }));
     await page.goto("http://127.0.0.1:" + server.address().port);
     await page.waitForSelector(phone ? ".lying" : ".stage.on");
     const books = () => page.locator(".book").count();
     const result = await page.evaluate(async ({ data, phone }) => {
-      const views = await import("/js/views.js");
+      const views = await import("/js/views.js"), adding = await import("/js/adding.js");
       const view = document.createElement("div");
       document.body.append(view);
       const measure = (fn) => {
@@ -47,13 +47,13 @@ try {
         return Math.round(times.sort((a, b) => a - b)[1] * 10) / 10;
       };
       const home = measure(() => views.home(data, phone));
-      const shop = measure(() => views.shopResults(data, "", null));
-      const search = measure(() => views.shopResults(data, "balda 249 norte 7", null));
+      const want = measure(() => views.want(data));
+      const search = measure(() => adding.local({ text: "balda 249 norte 7", picked: null, other: false }, data.series).body);
       const answer = view.querySelector(".answer")?.innerText;
       view.remove();
-      return { home, shop, search, answer };
+      return { home, want, search, answer };
     }, { data: state, phone });
-    assert.match(result.answer, /Hueco/);
+    assert.match(result.answer, /No lo tienes/);
     if (phone) assert.equal(await page.locator(".lying").count(), 300);
     else {
       assert.ok(await books() <= 31);
@@ -85,12 +85,12 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await page.evaluate(() => { location.hash = "#/serie/250/7"; });
     await page.waitForFunction(() => /Balda 249 Norte 7/.test(document.querySelector("#caption")?.innerText));
-    await page.getByRole("button", { name: "Ver tomo" }).click();
+    await page.getByRole("button", { name: "Cambiar" }).click();
     await page.getByRole("dialog", { name: "Balda 249 Norte 7" }).waitFor();
     await page.keyboard.press("Escape");
-    await page.locator('nav a[href="#/tienda"]').click();
-    await page.fill("#ask", "balda 249 norte 7");
-    assert.match(await page.locator(".answer").innerText(), /Hueco/);
+    await page.locator('nav a[href="#/anadir"]').click();
+    await page.fill("#q", "balda 249 norte 7");
+    assert.match(await page.locator(".answer").innerText(), /No lo tienes/);
     assert.deepEqual(errors, []);
     await page.close();
   }));

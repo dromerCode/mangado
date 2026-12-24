@@ -1,46 +1,35 @@
 // Estado, rutas y acciones. Tras cada cambio se vuelve a pedir el estado entero: es pequeño y así no hay dos verdades.
-import { api, blocked, readOnly, html, number, plural, ranges, toast } from "./lib.js";
+import { api, blocked, readOnly, html, numbersIn, plural, ranges, toast } from "./lib.js";
 import { tabs } from "./parts.js";
 import * as cat from "./cat.js";
 import * as adding from "./adding.js";
 import { ghosts, seriesBooks, volumeBooks } from "./books.js";
 import { mount } from "./stage.js";
 import * as scan from "./scan.js";
-import { scanPhoto, validISBN } from "./isbn.js";
-import { plain } from "./search.js";
+import { byISBN, codeIn, scanPhoto, validISBN } from "./isbn.js";
+import { search } from "./search.js";
 import * as sheets from "./sheets.js";
 import * as views from "./views.js";
 
 const view = document.getElementById("view"), nav = document.getElementById("nav");
-let state = null, catalog = [], shot = null, shopAsk = { text: "", picked: null };
-let asked = { text: "", options: [], chosen: undefined }; // lo que se busca en Añadir; `chosen` null es a mano
+let state = null, catalog = [];
+const nothing = { text: "", picked: null, other: false, options: [], done: null, title: "", numbers: [], chosen: undefined };
+let asked = nothing; // lo que se escribe en Añadir; `chosen` null es una serie nueva sin portada
 
-const TABS = [["", "Estante"], ["pendiente", "Pendiente"], ["anadir", "Añadir"], ["deseos", "Deseos"], ["tienda", "Tienda"]];
+const TABS = [["", "Tengo"], ["anadir", "Añadir"], ["quiero", "Quiero"]];
+const MOVED = { tienda: "anadir", escanear: "anadir", inicio: "anadir", pendiente: "quiero", deseos: "quiero", datos: "ajustes" }; // direcciones de la versión anterior
 const narrow = matchMedia("(max-width: 700px)");
 const route = () => location.hash.replace(/^#\/?/, "").split("/");
 const seriesOf = (el) => state.series.find((s) => s.id === Number(el.dataset.series));
 
 function drawNav(name) {
-  const count = state.notices.length + views.loans(state).filter(item => item.overdue).length;
-  if (["estante", "lectura", "serie", "datos", "salud"].includes(name)) name = "";
-  if (["foto", "escanear", "inicio", "guardado"].includes(name)) name = "anadir";
-  if (name === "prestados") name = "pendiente";
-  nav.innerHTML = html`${TABS.map(([path, label]) => html`<a href="#/${path}" class="${path === "anadir" && "plus"}" ${path === name && html`aria-current="page"`}
-    aria-label="${label}${path === "pendiente" && count > 0 && `, ${plural(count, "aviso", "avisos")}`}">${tabs[path]}<span class="${path === "anadir" && "short"}">${label}${path === "anadir" && html`<span class="long"> tomos</span>`}</span>${path === "pendiente" && count > 0 && html`<b>${count}</b>`}</a>`)}`;
-}
-
-function drawShop() {
-  const found = document.getElementById("found");
-  found.innerHTML = html`${views.shopResults(state, shopAsk.text, shopAsk.picked)}`;
-  const result = found.querySelector(".answer") || found.querySelector("h2");
-  document.getElementById("shop-status").textContent = result
-    ? [...result.childNodes].filter(node => node.nodeName !== "BUTTON").map(node => node.textContent).join(" ")
-    : plural(found.childElementCount, "serie", "series");
+  const here = ["anadir", "quiero"].includes(name) ? name : "";
+  nav.innerHTML = html`${TABS.map(([path, label]) => html`<a href="#/${path}" class="${path === "anadir" && "plus"}" ${path === here && html`aria-current="page"`}>${tabs[path]}<span>${label}</span></a>`)}`;
 }
 
 function fillTitles() {
   const list = document.getElementById("titles");
-  if (list) list.innerHTML = html`${[...new Set([...state.series.filter((s) => !s.demo).map((s) => s.title), ...scans.map((r) => r.title.trim()).filter(Boolean), ...catalog.map((c) => c.title)])].map((t) => html`<option value="${t}">`)}`;
+  if (list) list.innerHTML = html`${[...new Set([...state.series.map((s) => s.title), ...scans.map((r) => r.title.trim()).filter(Boolean), ...catalog.map((c) => c.title)])].map((t) => html`<option value="${t}">`)}`;
 }
 
 // --- escanear códigos ---------------------------------------------------------------------------------------------
@@ -52,29 +41,47 @@ function stopCamera() {
   camera?.stop();
   camera = null;
 }
+/** Lo que se dice bajo la cámara: un aviso suelto o la respuesta en grande. */
+function say(text, kind = "") {
+  const box = $("scan-says");
+  if (!box) return;
+  box.className = kind;
+  box.innerHTML = String(html`${text}`);
+}
+function closeCamera() {
+  stopCamera();
+  $("eye").hidden = $("light").hidden = true;
+  $("scan-open").hidden = false;
+}
 async function openCamera() {
   stopCamera();
   const turn = opening, video = $("video");
-  $("scan-again").hidden = true;
-  $("scan-says").textContent = "Abriendo la cámara…";
+  $("scan-open").hidden = true;
+  say("Abriendo la cámara…");
   try {
     const opened = await scan.watch(video, onSight);
     if (turn !== opening || !video.isConnected) return opened.stop();
     camera = opened;
     $("eye").hidden = false;
     $("light").hidden = !camera.light;
-    $("scan-says").textContent = "Apunta al código de la contraportada, el que empieza por 978 o 979.";
+    say("Apunta al código de la contraportada, el que empieza por 978 o 979.");
   } catch (error) {
     if (turn !== opening || !video.isConnected) return;
-    $("eye").hidden = true;
-    $("scan-again").hidden = false;
-    $("scan-says").textContent = `${error.message} Hazle una foto al código o escribe las cifras.`;
+    closeCamera();
+    $("scan-photo").hidden = false;
+    say(`${error.message} Hazle una foto al código o escríbelo.`);
   }
+}
+/** Si ya le diste permiso, la cámara se abre sola; si no, espera a que la pidas. */
+async function greet() {
+  const turn = opening, allowed = await navigator.permissions?.query({ name: "camera" }).catch(() => null);
+  if (allowed?.state === "granted" && turn === opening && route()[0] === "anadir" && !asked.text && asked.chosen === undefined && !document.hidden) openCamera();
 }
 function countScans() {
   const n = scans.filter((r) => !r.owned).length;
   $("scan-save").hidden = !n;
-  $("scan-save").firstElementChild.textContent = `Añadir ${plural(n, "tomo", "tomos")}`;
+  if ($("scan-save").dataset.n !== String(n)) $("scan-save").innerHTML = String(adding.both(n > 1, html`data-do="scan-ok"`));
+  $("scan-save").dataset.n = n;
 }
 function drawScans() {
   scan.keep(scans);
@@ -99,82 +106,93 @@ function onSight(code) {
 }
 function onCode(code) {
   lastCode = code;
-  const text = $("scan-says");
-  if (!validISBN(code)) { text.textContent = "Ese código no es el del libro. Busca el que empieza por 978 o 979."; return; }
-  if (scans.some((r) => r.isbn === code)) { text.textContent = "Ese ya está en la lista."; return; }
+  if (!validISBN(code)) return say("Ese código no es el del libro. Busca el que empieza por 978 o 979.");
+  const seen = scans.find((r) => r.isbn === code);
+  if (seen) return tell(seen);
   navigator.vibrate?.(60);
   $("eye").classList.remove("hit");
   void $("eye").offsetWidth; // para que el destello se repita
   $("eye").classList.add("hit");
-  text.textContent = "Leído. Mirando cuál es…";
+  say("Leído. Mirando cuál es…");
   cat.cheer();
   scans = [scan.fresh(code), ...scans];
   drawScans();
   lookUp(code);
 }
+function tell(row) {
+  const { kind, body } = scan.heard(row, state.series);
+  say(body, kind);
+}
 async function lookUp(isbn) {
   const put = (change) => { scans = scans.map((r) => (r.isbn === isbn ? { ...r, ...change } : r)); drawScans(); };
-  put({ step: "buscando" });
-  try { put({ ...(await api("GET", `codigo/${isbn}`)), step: "listo" }); }
-  catch { put({ step: "error" }); }
+  const mine = byISBN(isbn, state.series); // los tuyos se contestan sin red
+  if (mine) put({ series_id: mine.series.id, title: mine.series.title, number: mine.number, owned: mine.series.summary.owned.includes(mine.number), step: "listo" });
+  else {
+    put({ step: "buscando" });
+    try { put({ ...(await api("GET", `codigo/${isbn}`)), step: "listo" }); }
+    catch { put({ step: "error" }); }
+  }
   const now = scans.find((r) => r.isbn === isbn);
-  if (now && lastCode === isbn && $("scan-says")) $("scan-says").textContent = scan.heard(now);
+  if (now && lastCode === isbn) tell(now);
 }
 
-let firstDraft = null;
-async function reviewFirst(payload) {
-  const page = view.firstElementChild;
-  const plan = await api("POST", "inicio", payload);
-  if (!page?.isConnected || firstDraft) return;
-  firstDraft = { payload: { ...payload, review: plan.review }, nodes: [...view.childNodes] };
-  view.innerHTML = String(views.reviewFirst(plan));
-  view.querySelector("h1").focus();
-  scrollTo(0, 0);
-}
-
-// --- apuntar una serie --------------------------------------------------------------------------------------------
+// --- escribir y apuntar -------------------------------------------------------------------------------------------
 let typing = 0;
-/** Pinta el buscador o el formulario y, si toca, busca mientras se escribe. */
+/** Pinta la respuesta mientras se escribe y, si la serie no es tuya, busca su portada. */
 function wireAdding() {
   clearTimeout(typing);
-  const ask = document.getElementById("q");
+  const ask = $("q");
+  $("scanner").hidden = Boolean(asked.text) || asked.chosen !== undefined;
   if (!ask) {
     const numbers = document.querySelector("#finder [name=numbers]");
-    numbers.oninput = () => { document.getElementById("vols").innerHTML = String(adding.grid(numbers.value)); };
+    numbers.oninput = () => { $("vols").innerHTML = String(adding.grid(numbers.value)); };
     return;
   }
-  const box = document.getElementById("finds"), status = document.getElementById("q-status");
-  const show = () => { box.innerHTML = String(adding.results(asked.options, asked.text)); };
+  const show = () => {
+    const { body, remote } = adding.local(asked, state.series);
+    $("verdict").innerHTML = String(body);
+    if (remote !== asked.title) asked = { ...asked, title: remote || "", options: [], done: null };
+    $("finds").innerHTML = remote ? String(adding.results(asked.options, remote)) : "";
+    if (!remote) $("q-status").textContent = "";
+    return remote;
+  };
   const look = async () => {
     clearTimeout(typing);
-    const { text } = asked, mine = () => ask.isConnected && asked.text === text;
-    if (text.length < 2 || asked.done === text) return;
+    const title = asked.title, mine = () => ask.isConnected && asked.title === title, status = $("q-status");
+    if (!title || asked.done === title) return;
     if (readOnly()) { status.textContent = "Sin conexión no puedo buscar portadas."; return; }
-    status.textContent = "Buscando…";
+    status.textContent = "Buscando su portada…";
     try {
-      const options = await api("GET", `buscar?q=${encodeURIComponent(text)}`);
+      const options = await api("GET", `buscar?q=${encodeURIComponent(title)}`);
       if (!mine()) return;
-      asked = { ...asked, options, done: text };
-      status.textContent = options.length ? "Toca la tuya." : "No la encuentro. Prueba con el título original o apúntala a mano.";
+      asked = { ...asked, options, done: title };
+      status.textContent = options.length ? "Toca la tuya para apuntarla." : "No encuentro su portada. Prueba con el título original.";
       show();
-    } catch (error) { if (mine()) { asked.options = []; status.textContent = error.message; show(); } }
+    } catch (error) { if (mine()) status.textContent = error.message; }
   };
   ask.oninput = () => {
-    asked = { ...asked, text: ask.value.trim(), done: null };
     clearTimeout(typing);
-    if (asked.text.length < 2) { asked.options = []; status.textContent = ""; }
-    else if (asked.text.length > 2) typing = setTimeout(look, 500);
-    show();
+    const text = ask.value.trim(), code = codeIn(text);
+    if (code && validISBN(code)) { // un código escrito es como uno escaneado
+      ask.value = "";
+      asked = nothing;
+      $("scanner").hidden = false;
+      show();
+      return onCode(code);
+    }
+    if (text && !$("scanner").hidden) { closeCamera(); say(""); } // también si aún se estaba abriendo
+    asked = { ...asked, text, picked: null, other: false };
+    $("scanner").hidden = Boolean(text);
+    if (show()) typing = setTimeout(look, 500);
   };
   ask.onkeydown = (event) => { if (event.key === "Enter") { event.preventDefault(); look(); } };
-  show();
+  if (show() && asked.done !== asked.title) look();
 }
 function drawAdding(chosen) {
-  asked = { ...asked, chosen };
-  document.getElementById("finder").innerHTML = String(chosen === undefined ? adding.finder(asked.text) : adding.form(chosen, asked.text));
+  asked = { ...asked, chosen, numbers: search(asked.text, []).numbers };
+  $("finder").innerHTML = String(chosen === undefined ? adding.finder(asked.text) : adding.form(chosen, asked.title, asked.numbers));
   wireAdding();
-  const target = document.querySelector(chosen === undefined ? "#q" : "#finder h2");
-  target.focus({ preventScroll: true });
+  document.querySelector(chosen === undefined ? "#q" : "#finder h2").focus({ preventScroll: true });
   scrollTo(0, 0);
 }
 function markVolumes(text, size) {
@@ -187,7 +205,7 @@ let stage = null, lastSeries = null; // el carrusel que hay en pantalla y la úl
 
 function setStage(name, id, at) {
   const place = document.getElementById("stage");
-  const empty = !state.series.length, key = place && (name === "serie" ? `serie-${id}` : empty ? "vacia" : "estante");
+  const empty = !seriesBooks(state).length, key = place && (name === "serie" ? `serie-${id}` : empty ? "vacia" : "estante");
   const books = place && (name === "serie" ? volumeBooks(state.series.find((s) => s.id === Number(id))) : empty ? ghosts() : seriesBooks(state));
   if (stage && stage.key !== key) { stage.destroy(); stage = null; }
   if (!place) return;
@@ -198,13 +216,13 @@ function setStage(name, id, at) {
     return;
   }
   const find = (test, fallback) => { const i = books.findIndex(test); return i < 0 ? fallback : i; };
-  const start = name === "serie" ? (at ? find((b) => b.n === Number(at), 0) : find((b) => b.read === "leyendo", 0))
+  const start = name === "serie" ? (at ? find((b) => b.n === Number(at), 0) : 0)
     : empty ? 3 : find((b) => b.s.id === lastSeries, Math.min(2, Math.floor((books.length - 1) / 2)));
   stage = mount(place, books, {
     start,
     onMove(book) {
       if (!book.ghost) lastSeries = book.s.id;
-      const now = document.getElementById("caption"), text = String(book.ghost ? views.emptyShelf(state) : views.caption(book));
+      const now = document.getElementById("caption"), text = String(book.ghost ? views.emptyShelf() : views.caption(book));
       if (!now || now.shown === text) return;
       const focused = now.contains(document.activeElement) && document.activeElement.dataset.do;
       now.innerHTML = now.shown = text;
@@ -215,7 +233,7 @@ function setStage(name, id, at) {
       }
       if (focused) now.querySelector(`[data-do="${focused}"]`)?.focus({ preventScroll: true });
     },
-    onOpen: (book) => (book.ghost ? (location.hash = "#/anadir") : book.home ? (location.hash = `#/serie/${book.s.id}`) : sheets.volume(book.s, book.n, false, state.today)),
+    onOpen: (book) => (book.ghost ? (location.hash = "#/anadir") : book.home ? (location.hash = `#/serie/${book.s.id}`) : sheets.volume(book.s, book.n)),
   });
   stage.key = key;
 }
@@ -241,38 +259,22 @@ function watchCovers() {
 }
 
 async function draw() {
-  firstDraft = null;
-  kavitaDraft = null;
   stopCamera();
   const [name, id, at] = route();
+  if (MOVED[name]) return location.replace(`#/${MOVED[name]}`);
   drawNav(name);
-  if (name === "foto") {
-    try { if (shot?.id !== id) shot = await api("GET", `fotos/${encodeURIComponent(id)}`); }
-    catch (error) { toast(error.message); location.hash = "#/anadir"; return; }
-  }
-  const page = { inicio: views.first, guardado: views.completeFirst, salud: views.health, serie: views.series, lectura: views.reading, pendiente: views.pending, prestados: views.borrowed, deseos: views.wishes, tienda: views.shop, anadir: views.add, escanear: views.scan, datos: views.data }[name];
+  const page = { serie: views.series, quiero: views.want, anadir: views.add, ajustes: views.settings }[name];
   const first = !view.querySelector(".pile"), inStage = stage?.root.contains(document.activeElement);
-  view.innerHTML = String(name === "foto" ? views.photo(state, shot, at === "inicio") : page ? page(state, name === "anadir" ? asked : id) : views.home(state, narrow.matches));
+  view.innerHTML = String(page ? page(state, name === "anadir" ? asked : id) : views.home(state, narrow.matches));
   const pile = view.querySelector(".pile");
   document.body.dataset.page = view.querySelector("#stage") ? (name === "serie" ? "serie" : "estante") : pile ? "pila" : name || "vacia";
   if (pile && first) pile.classList.add("enter");
   setStage(name, id, at);
   if (inStage && stage) stage.root.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
   watchCovers();
-  if (name === "tienda") {
-    const ask = document.getElementById("ask");
-    ask.value = shopAsk.text;
-    ask.oninput = () => {
-      document.getElementById("scan-status").textContent = "";
-      shopAsk = { text: ask.value, picked: null }; drawShop(); };
-    if (!ask.value) ask.focus({ preventScroll: true });
-    drawShop();
-  }
-  if (name === "anadir") wireAdding();
-  if (name === "escanear") { lastCode = inSight = null; drawScans(); openCamera(); }
-  document.title = (view.querySelector("h1")?.textContent || "Estante") + " · MangaDõ";
+  if (name === "anadir") { lastCode = inSight = null; drawScans(); wireAdding(); greet(); }
+  document.title = (view.querySelector("h1")?.textContent || "Tengo") + " · MangaDõ";
   fillTitles();
-  if (name === "foto") countPhoto();
 }
 
 async function refresh() {
@@ -291,19 +293,16 @@ async function refresh() {
 async function go() {
   sheets.close();
   const [name] = route();
-  if (name === "tienda") shopAsk = { text: "", picked: null };
-  if (name === "anadir") asked = { text: "", options: [], chosen: undefined };
+  if (name === "anadir") asked = nothing;
   const paint = async () => {
     await draw();
     cat.arrive();
-    if (name !== "tienda") {
-      const heading = view.querySelector("h1") || view;
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-    }
+    const heading = view.querySelector("h1") || view;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
     scrollTo(0, 0);
   };
-  if (document.startViewTransition && name !== "tienda" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     const change = document.startViewTransition(paint);
     change.ready.catch(() => {}); // si navegas otra vez antes de que acabe, el navegador se la salta
   }
@@ -322,52 +321,35 @@ async function run(work, message, undo) {
   } catch (error) { toast(error.message); }
 }
 
-const own = (sid, n, owned) => api("PATCH", `series/${sid}/tomos/${n}`, { owned });
+/** Cómo estaba cada tomo, para poder deshacer. */
+const before = (s, n) => { const v = s.volumes.find((x) => x.number === n); return v?.owned ? "tengo" : v?.wanted ? "quiero" : v?.dismissed ? "nada" : "olvidar"; };
+const note = (state, items) => api("POST", "apuntar", { state, items });
+/** Apunta tomos de una serie tuya, se puede deshacer y el gato se alegra. */
+async function put(s, numbers, to) {
+  const was = Map.groupBy(numbers.filter((n) => !(s.summary.owned.includes(n) && to === "quiero" && numbers.length > 1)), (n) => before(s, n));
+  const one = numbers.length === 1, names = `${s.title} ${ranges(numbers)}`;
+  const work = one ? () => api("PATCH", `series/${s.id}/tomos/${numbers[0]}`, { state: to }) : () => note(to, [{ series_id: s.id, numbers: ranges(numbers) }]);
+  const back = async () => {
+    for (const [state, list] of was) {
+      const items = [{ series_id: s.id, numbers: ranges(list) }];
+      if (state === "quiero") await note("olvidar", items); // querer uno que ya tienes no te lo quita: primero se suelta
+      await note(state, items);
+    }
+  };
+  const done = await run(work, { tengo: `${names}, a la estantería`, quiero: `${names}, a Quiero`, nada: `${names}, quitado` }[to], back);
+  if (done && to === "tengo") cat.cheer();
+  return done;
+}
 
-let kavitaDraft = null;
 const actions = {
-  gaps: () => sheets.gaps(state.series),
   skip: () => view.focus(),
-  "first-back": () => {
-    view.replaceChildren(...firstDraft.nodes);
-    firstDraft = null;
-    view.querySelector("[data-do=photo-ok], [data-change=first]")?.focus();
-  },
-  "first-save": async el => {
-    el.disabled = true;
-    try {
-      await api("POST", "inicio", firstDraft.payload);
-      state = await api("GET", "estado");
-      location.hash = "#/guardado";
-    } catch (error) { toast(error.message); el.disabled = false; }
-  },
-  "first-undo": async () => {
-    if (!confirm("¿Archivar esta primera carga y volver a la colección vacía? Antes se guardará una copia.")) return;
-    const result = await run(() => api("POST", "inicio/deshacer"), "Primera carga archivada");
-    if (result) location.hash = "#/inicio";
-  },
-  "backup-now": () => run(() => api("POST", "copias"), "Copia local al día"),
-  "kavita-cancel": () => {
-    kavitaDraft = null;
-    document.getElementById("kavita-preview").replaceChildren();
-  },
-  "kavita-apply": async el => {
-    if (!kavitaDraft || el.disabled) return;
-    el.disabled = true;
-    try {
-      await run(() => api("POST", "kavita/apply", kavitaDraft),
-        r => `Kavita · ${plural(r.added, "tomo digital añadido", "tomos digitales añadidos")}`);
-    } finally { el.disabled = false; }
-  },
+  "backup-now": () => run(() => api("POST", "copias"), "Copia hecha"),
   close: () => sheets.close(),
-  read: el => {
-    const { series, n, progress } = el.dataset;
-    const finished_on = progress === "leido" ? document.querySelector("#sheet [name=finished_on]").value || null : null;
-    return run(() => api("PUT", `series/${series}/tomos/${n}/lectura`, { progress, finished_on }), "Lectura guardada");
-  },
-  volume: (el) => sheets.volume(seriesOf(el), Number(el.dataset.n), false, state.today),
-  announce: (el) => sheets.volume(seriesOf(el), Number(el.dataset.n), true),
+  volume: (el) => sheets.volume(seriesOf(el), Number(el.dataset.n)),
   edit: (el) => sheets.edit(seriesOf(el)),
+  mark: (el) => (el.getAttribute("aria-pressed") === "true" ? sheets.close() : put(seriesOf(el), [Number(el.dataset.n)], el.dataset.state)),
+  note: (el) => put(seriesOf(el), numbersIn(el.dataset.numbers), el.value),
+  unfollow: (el) => { const s = seriesOf(el), set = (follow) => api("PATCH", `series/${s.id}`, { follow }); return run(() => set(false), `Los huecos de ${s.title} ya no salen`, () => set(true)); },
   tick: (el) => {
     if (stage?.key.startsWith("serie")) stage.go(Number(el.dataset.i));
     else location.hash = `#/serie/${el.dataset.series}/${el.dataset.n}`;
@@ -386,30 +368,7 @@ const actions = {
     return run(() => api("PUT", `series/${series}/portadas`, id ? { id, original, lang } : { id: null }), id ? "Bajando las portadas" : "Sin portadas");
   },
   "cover-drop": (el) => run(() => api("DELETE", `series/${el.dataset.series}/tomos/${el.dataset.n}/portada`), "Foto quitada"),
-  own: (el) => { const s = seriesOf(el), n = Number(el.dataset.n); return run(() => own(s.id, n, true), `${s.title} ${n}, a la estantería`, () => own(s.id, n, false)).then((done) => done && cat.cheer()); },
-  return: el => run(() => api("DELETE", `series/${el.dataset.series}/tomos/${el.dataset.n}/prestamo`), "Tomo devuelto"),
-  disown: (el) => { const s = seriesOf(el), n = Number(el.dataset.n); return run(() => own(s.id, n, false), `${s.title} ${n} fuera de la estantería`, () => own(s.id, n, true)); },
-  dismiss: (el) => { const path = `series/${el.dataset.series}/tomos/${el.dataset.n}`; return run(() => api("PATCH", path, { dismissed: true }), "Aviso quitado. Sigue en Huecos", () => api("PATCH", path, { dismissed: false })); },
   delete: (el) => { const s = seriesOf(el); location.hash = "#/"; return run(() => api("DELETE", `series/${s.id}`), `«${s.title}» borrada`, () => api("POST", `series/${s.id}/recuperar`)); },
-  "wish-new": (el) => { const s = seriesOf(el); sheets.wish(s ? { title: s.title, series_id: s.id, number: Number(el.dataset.n) } : {}); },
-  "wish-edit": (el) => sheets.wish(state.wishes.find((w) => w.id === Number(el.dataset.id))),
-  "wish-delete": (el) => run(() => api("DELETE", `deseos/${el.dataset.id}`), "Deseo quitado", () => api("POST", `deseos/${el.dataset.id}/recuperar`)),
-  "demo-clear": () => confirm("¿Quitar las series y deseos de ejemplo? Lo que hayas añadido tú se queda.") && run(() => api("DELETE", "ejemplo"), "Ejemplo quitado"),
-  "demo-load": () => run(() => api("POST", "ejemplo"), "Ejemplo cargado"),
-  "shop-clear": () => {
-    const ask = document.getElementById("ask");
-    ask.value = "";
-    ask.oninput();
-    ask.focus();
-    scrollTo(0, 0);
-  },
-  "shop-pick": (el) => {
-    shopAsk.picked = { id: Number(el.dataset.series), n: el.dataset.n ? Number(el.dataset.n) : null };
-    drawShop();
-    const target = view.querySelector(".answer, #found h2");
-    if (target) { target.tabIndex = -1; target.focus({ preventScroll: true }); }
-    scrollTo({ top: 0 });
-  },
   "scan-camera": () => openCamera(),
   "scan-light": async (el) => {
     const on = el.getAttribute("aria-pressed") !== "true";
@@ -418,6 +377,7 @@ const actions = {
   "scan-drop": (el) => {
     scans = scans.filter((r) => r.isbn !== el.dataset.isbn);
     drawScans();
+    say("");
     $("scan-says").tabIndex = -1;
     $("scan-says").focus({ preventScroll: true });
   },
@@ -431,9 +391,12 @@ const actions = {
       return toast(title.disabled ? "Espera a que termine de buscar" : title.value.trim() ? "Falta el número de este tomo" : "Falta saber qué es este. Escríbelo o quítalo");
     }
     el.disabled = true;
-    const done = await run(() => api("POST", "escaneo", { items }).then((r) => { scans = []; scan.keep(scans); location.hash = "#/"; return r; }), (r) => `${plural(r.added, "tomo nuevo", "tomos nuevos")} en la estantería`);
+    const to = el.value, where = to === "tengo" ? "en la estantería" : "en Quiero";
+    const done = await run(() => note(to, items).then((r) => { scans = []; scan.keep(scans); location.hash = to === "tengo" ? "#/" : "#/quiero"; return r; }), (r) => `${plural(r.added, "tomo nuevo", "tomos nuevos")} ${where}`);
     if (!done) el.disabled = false;
   },
+  pick: (el) => { asked = { ...asked, picked: Number(el.dataset.series) }; wireAdding(); },
+  other: () => { asked = { ...asked, other: true }; wireAdding(); },
   "found-pick": (el) => drawAdding(asked.options[Number(el.dataset.i)]),
   "found-back": () => drawAdding(undefined),
   "by-hand": () => drawAdding(null),
@@ -447,164 +410,43 @@ const actions = {
     markVolumes(document.querySelector("#finder [name=numbers]").value, size);
     document.querySelector(`#vols [data-n="${before + 1}"]`)?.focus({ preventScroll: true });
   },
-  "prop-add": (el) => {
-    const box = document.getElementById("props");
-    box.insertAdjacentHTML("beforeend", String(views.proposal({ title: el.dataset.title || "" })));
-    box.lastElementChild.querySelector(el.dataset.title ? "[name=numbers]" : "[name=title]").focus();
-    countPhoto();
-  },
-  "photo-drop": async (el) => {
-    if (!confirm("¿Descartar esta foto? No se añade nada.")) return;
-    await run(() => api("DELETE", `fotos/${el.dataset.id}`).then(() => { location.hash = "#/anadir"; }), "Foto descartada");
-  },
-  "photo-ok": async (el) => {
-    const rows = readProps().filter((r) => r.on);
-    const bad = rows.find((r) => !r.title || !r.numbers);
-    document.querySelectorAll(".prop .bad").forEach((i) => i.classList.remove("bad"));
-    if (bad) {
-      const input = bad.el.querySelector(bad.title ? "[name=numbers]" : "[name=title]");
-      input.classList.add("bad");
-      input.focus();
-      return toast(bad.title ? `¿Qué tomos de ${bad.title}? Si no quieres añadirla, desmárcala` : "A esta le falta el título");
-    }
-    const items = rows.map((r) => ({ title: r.title, numbers: r.numbers, author: r.author, ...(r.series_id && { series_id: r.series_id }), ...(r.isbn && { isbn: r.isbn }) }));
-    el.disabled = true;
-    if (route()[2] === "inicio") {
-      try { await reviewFirst({ photo_id: el.dataset.id, items }); }
-      catch (error) { toast(error.message); }
-      finally { el.disabled = false; }
-      return;
-    }
-    const done = await run(() => api("POST", `fotos/${el.dataset.id}/confirmar`, { items }).then((r) => { location.hash = "#/"; return r; }), (r) => `${plural(r.added, "tomo nuevo", "tomos nuevos")} en la estantería`);
-    if (!done) el.disabled = false;
-  },
 };
 
-function readProps() {
-  return [...document.querySelectorAll(".prop")].map((el) => {
-    const title = el.querySelector("[name=title]").value.trim(), id = Number(el.dataset.series), mine = state.series.find((s) => s.id === id);
-    // Si has cambiado el título, ya no es aquella serie: que decida el nombre.
-    return { el, title, numbers: el.querySelector("[name=numbers]").value.trim(), on: el.querySelector("[type=checkbox]").checked, isbn: el.dataset.isbn,
-      series_id: mine && plain(mine.title) === plain(title) ? id : null, author: el.dataset.author };
-  });
-}
-
-/** Cuenta «1-12, 14» sin validar: la última palabra la tiene el servidor. */
-const count = (text) => text.split(/[,;\s]+/).filter(Boolean).reduce((n, part) => { const [a, b = a] = part.split("-").map(Number); return n + (b >= a ? b - a + 1 : 0); }, 0);
-function countPhoto() {
-  const rows = readProps(), n = rows.filter((r) => r.on).reduce((sum, r) => sum + count(r.numbers.replace(/\s*-\s*/g, "-")), 0), button = document.querySelector("[data-do=photo-ok]");
-  rows.forEach((r) => r.el.classList.toggle("off", !r.on));
-  button.disabled = !rows.some((r) => r.on);
-  button.textContent = route()[2] === "inicio" ? "Revisar huecos" : n ? `Añadir ${plural(n, "tomo", "tomos")}` : "Añadir";
-}
-
 const submits = {
-  lend: (f, form) => run(() => api("POST", `series/${form.dataset.series}/tomos/${form.dataset.n}/prestamo`, f), "Préstamo apuntado"),
-  numbers: (f, form) => run(() => api("PUT", `series/${form.dataset.series}/tomos`, { numbers: f.numbers }), (r) => `Apuntados: ${ranges(r.numbers)}`),
-  async series(f) {
-    const { chosen } = asked;
-    const mine = state.series.find((s) => !s.demo && plain(s.title) === plain(f.title));
-    if (mine) {
-      if (!f.numbers) { location.hash = `#/serie/${mine.id}`; return toast("Esa ya la tenías"); }
-      return run(() => api("PUT", `series/${mine.id}/tomos`, { numbers: f.numbers }).then((r) => { location.hash = `#/serie/${mine.id}`; return r; }), (r) => `Ya tenías la serie. Añadidos: ${ranges(r.numbers)}`);
-    }
-    return run(() => api("POST", "series", { ...f, published: number(f.published), ...(chosen && { cover: { id: chosen.id, original: chosen.original.slice(0, 300), lang: chosen.lang } }) }).then((r) => { location.hash = `#/serie/${r.id}`; return r; }), `${f.title}, a la estantería`);
+  async more(f, form) {
+    const numbers = numbersIn(f.numbers);
+    if (!numbers.length) return toast("Escribe los números, como 1-12, 14");
+    return put(seriesOf(form), numbers, f.state);
   },
-  "scan-code"(f, form) {
-    const code = f.code.replace(/[\s-]/g, "");
-    if (!validISBN(code)) return toast("Revisa las cifras: son 13 y empiezan por 978 o 979");
-    form.reset();
-    onCode(code);
+  series(f) {
+    const { chosen } = asked, item = { title: f.title, numbers: f.numbers, ...(chosen && { author: chosen.author.slice(0, 200), cover: { id: chosen.id, original: chosen.original.slice(0, 300), lang: chosen.lang } }) };
+    return run(() => note(f.state, [item]).then((r) => { location.hash = f.state === "tengo" ? `#/serie/${r.series[0]}` : "#/quiero"; return r; }), `${f.title}, ${f.state === "tengo" ? "a la estantería" : "a Quiero"}`);
   },
-  announce: (f, form) => run(() => api("PATCH", `series/${form.dataset.series}/tomos/${f.n}`, { release_date: f.release_date }), "Apuntado. Te aviso cuando salga"),
-  volume(f, form) {
-    const body = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, k === "price" ? number(v) : v || null]));
-    return run(() => api("PATCH", `series/${form.dataset.series}/tomos/${form.dataset.n}`, body), "Guardado");
-  },
-  edit(f, form) {
-    const { color, motif, font, follow, published, ...rest } = f;
-    return run(() => api("PATCH", `series/${form.dataset.series}`, { ...rest, published: number(published), follow: follow === "on", look: { color: number(color), motif, font: Number(font) } }), "Guardado");
-  },
-  wish(f, form) {
-    const { id, series, n } = form.dataset, body = { ...f, target_price: number(f.target_price), seen_price: number(f.seen_price), series_id: number(series), number: number(n) };
-    return run(() => (id ? api("PUT", `deseos/${id}`, body) : api("POST", "deseos", body)), id ? "Guardado" : "En la lista de deseos");
-  },
+  edit: (f, form) => run(() => api("PATCH", `series/${form.dataset.series}`, { title: f.title, follow: f.follow === "on" }), "Guardado"),
 };
 
 const changes = {
-  async first(input) {
-    const file = input.files[0];
-    input.value = "";
-    if (!file) return;
-    input.disabled = true;
-    try {
-      if (file.size > 20 * 1024 * 1024) throw new Error("El archivo supera los 20 MB");
-      const backup = JSON.parse(await file.text());
-      if (input.isConnected) await reviewFirst({ backup });
-    } catch (error) { toast(error instanceof SyntaxError ? "No se ha podido leer el JSON" : error.message); }
-    finally { input.disabled = false; }
-  },
-  async kavita(input) {
-    const file = input.files[0];
-    input.value = "";
-    if (!file) return;
-    const panel = document.getElementById("kavita-preview");
-    kavitaDraft = null;
-    panel.textContent = "Revisando…";
-    input.disabled = true;
-    try {
-      if (file.size > 400000) throw new Error("Máximo 400 kB por archivo de prueba");
-      const snapshot = JSON.parse(await file.text());
-      const rows = await api("POST", "kavita/preview", snapshot);
-      if (!panel.isConnected) return;
-      kavitaDraft = { snapshot, rows };
-      panel.innerHTML = String(views.kavitaPreview(rows));
-      panel.scrollIntoView({ block: "start" });
-    } catch (error) {
-      panel.textContent = error instanceof SyntaxError ? "No se ha podido leer el JSON" : error.message;
-    } finally { input.disabled = false; }
-  },
   async "scan-photo"(input) {
     const file = input.files[0];
     input.value = "";
     if (!file) return;
-    $("scan-says").textContent = "Leyendo el código…";
+    say("Leyendo el código…");
     const code = await scanPhoto(file).catch(() => null);
     if (!input.isConnected) return;
-    if (!code) { $("scan-says").textContent = "No he leído el código. Acércate más, de frente y con luz."; return; }
+    if (!code) return say("No he leído el código. Acércate más, de frente y con luz.");
     onCode(code);
-  },
-  async barcode(input) {
-    const file = input.files[0];
-    if (!file) return;
-    input.value = "";
-    const ask = document.getElementById("ask"), status = document.getElementById("scan-status");
-    ask.value = "";
-    ask.oninput();
-    const pending = shopAsk;
-    status.textContent = "Leyendo el código…";
-    const code = await scanPhoto(file).catch(() => null);
-    if (!input.isConnected || pending !== shopAsk) return;
-    if (!code) {
-      status.textContent = "No he leído un ISBN claro. Acerca las barras o pega las 13 cifras.";
-      return;
-    }
-    ask.value = code;
-    ask.oninput();
-    ask.blur();
-    scrollTo(0, 0);
   },
   restore(input) {
     const file = input.files[0];
     input.value = "";
-    if (!file || !confirm("¿Importar la colección? Se sustituirán los datos de ejemplo.")) return;
+    if (!file) return;
     run(async () => {
       if (file.size > 20 * 1024 * 1024) throw new Error("El archivo supera los 20 MB");
       let data;
       try { data = JSON.parse(await file.text()); }
       catch { throw new Error("No se ha podido leer el JSON"); }
       return api("POST", "importar", data);
-    }, r => `Importados ${r.volumes} tomos y ${r.wishes} deseos`);
+    }, (r) => `Recuperados ${plural(r.volumes, "tomo", "tomos")} de ${plural(r.series, "serie", "series")}`);
   },
   cover(input) {
     const file = input.files[0], { series, n } = input.dataset;
@@ -615,16 +457,6 @@ const changes = {
     form.append("number", n);
     form.append("foto", file);
     run(() => api("POST", "portadas", form), "Portada cambiada");
-  },
-  async photo(input) {
-    const guided = route()[0] === "inicio";
-    const [file] = input.files;
-    if (!file) return;
-    const form = new FormData();
-    form.append("foto", file);
-    view.innerHTML = String(html`<p class="reading" role="status">Leyendo los lomos…</p>`);
-    try { shot = await api("POST", "fotos", form); location.hash = `#/foto/${shot.id}${guided ? "/inicio" : ""}`; state = await api("GET", "estado"); }
-    catch (error) { await draw(); toast(error.message); }
   },
   theme(select) {
     if (select.value) document.documentElement.dataset.theme = select.value; else delete document.documentElement.dataset.theme;
@@ -643,26 +475,25 @@ document.addEventListener("keydown", (event) => {
   stage.go(Math.max(0, Math.min(stage.length - 1, to)));
 });
 
-const localActions = new Set(["gaps", "tick", "skip", "first-back", "close", "volume", "shop-clear", "shop-pick", "kavita-cancel", "found-pick", "found-back", "by-hand", "vol", "vol-more", "scan-camera", "scan-light", "scan-drop"]);
+const localActions = new Set(["tick", "skip", "close", "volume", "pick", "other", "found-pick", "found-back", "by-hand", "vol", "vol-more", "scan-camera", "scan-light", "scan-drop"]);
 document.addEventListener("click", e => {
   const control = e.target.closest("[data-do], [data-change], [download], button[type=submit]");
   if (!control || !readOnly()) return;
   const { do: action, change } = control.dataset;
-  if (localActions.has(action) || ["barcode", "theme"].includes(change)) return;
+  if (localActions.has(action) || ["scan-photo", "theme"].includes(change)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   toast(blocked);
 }, true);
 document.addEventListener("click", (e) => { const el = e.target.closest("[data-do]"); if (el) actions[el.dataset.do](el); });
-document.addEventListener("change", (e) => { const name = e.target.dataset.change; if (name) changes[name](e.target); else if (e.target.closest(".prop")) countPhoto(); });
+document.addEventListener("change", (e) => { const name = e.target.dataset.change; if (name) changes[name](e.target); });
 document.addEventListener("input", (e) => {
-  if (e.target.closest(".prop")) countPhoto();
   const row = e.target.closest("#scans li");
   if (!row) return;
   scans = scans.map((r) => (r.isbn === row.dataset.isbn ? scan.edit({ ...r, step: "listo" }, e.target.name, e.target.value) : r));
   scan.keep(scans);
   const now = scans.find((r) => r.isbn === row.dataset.isbn);
-  row.querySelector(".says").textContent = scan.says(now);
+  row.querySelector(".says").textContent = scan.says(now, state.series);
   row.classList.toggle("ask", !scan.whole(now));
   if (!now.cover) row.querySelector("img")?.remove();
 });
@@ -671,10 +502,11 @@ document.addEventListener("submit", async (e) => {
   if (!name) return;
   e.preventDefault();
   if (readOnly()) return toast(blocked);
-  const button = e.target.querySelector("button:not([type=button])");
-  button.disabled = true;
-  await submits[name](Object.fromEntries(new FormData(e.target)), e.target);
-  button.disabled = false;
+  const form = e.target, data = Object.fromEntries(new FormData(form)), buttons = form.querySelectorAll("button:not([type=button])");
+  if (buttons.length > 1) data.state = (e.submitter || buttons[0]).value;
+  buttons.forEach((b) => { b.disabled = true; });
+  await submits[name](data, form);
+  buttons.forEach((b) => { b.disabled = false; });
 });
 const install = document.getElementById("install");
 addEventListener("beforeinstallprompt", event => {
@@ -699,8 +531,7 @@ async function reconnect() {
     const latest = await api("GET", "estado");
     if (readOnly()) return;
     state = latest;
-    // Conserva cualquier formulario abierto y la consulta de Tienda.
-    if (!document.getElementById("sheet").open && !["anadir", "foto", "escanear"].includes(route()[0]) && !kavitaDraft && !firstDraft) await draw();
+    if (!document.getElementById("sheet").open && route()[0] !== "anadir") await draw(); // en Añadir se conserva lo que estés haciendo
     toast("Conexión recuperada. Colección actualizada");
   } catch { offline.hidden = false; }
   finally { checking = false; }
@@ -711,11 +542,11 @@ addEventListener("online", () => setTimeout(reconnect, 400));
 setInterval(() => { if (!offline.hidden && navigator.onLine) reconnect(); }, 5000);
 document.getElementById("retry").onclick = () => navigator.onLine ? reconnect() : toast(blocked);
 addEventListener("hashchange", go);
-narrow.addEventListener("change", () => { if (state && ["", "estante"].includes(route()[0])) draw(); });
+narrow.addEventListener("change", () => { if (state && !route()[0]) draw(); });
 document.addEventListener("visibilitychange", () => { // con la app detrás, la cámara se apaga
-  if (route()[0] === "escanear" && $("video")) document.hidden ? stopCamera() : openCamera();
+  if (route()[0] === "anadir" && $("video")) document.hidden ? camera && closeCamera() : greet();
+  else if (!document.hidden && ["", "quiero"].includes(route()[0]) && !$("sheet").open) refresh().catch(() => {});
 });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && ["", "estante", "pendiente", "prestados", "lectura"].includes(route()[0]) && !document.getElementById("sheet").open) refresh().catch(() => {}); });
 
 cat.wake();
 try {

@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
 port="$(.venv/bin/python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
-MANGADO_DATA="$tmp/data" MANGADO_DEMO=0 MANGADO_RECOGNIZER=manual MANGADO_PORTADAS=tests.tools.fake_covers:FakeSource MANGADO_LIBROS=tests.tools.fake_covers:FakeBooks \
+MANGADO_DATA="$tmp/data" MANGADO_PORTADAS=tests.tools.fake_covers:FakeSource MANGADO_LIBROS=tests.tools.fake_covers:FakeBooks \
   .venv/bin/python -m uvicorn app.main:from_env --factory --port "$port" --no-access-log --log-level warning &
 server=$!
 trap 'kill "$server" || true; wait "$server" || true; rm -rf "$tmp"' EXIT

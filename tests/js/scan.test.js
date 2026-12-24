@@ -5,7 +5,7 @@ import * as views from "../../web/js/views.js";
 
 globalThis.document = { documentElement: { dataset: {} } };
 const A = "9788467940008", B = "9780306406157";
-const row = (over = {}) => ({ isbn: A, title: "Luna <b>", number: 3, series_id: null, owned: false, author: "Sol", publisher: "Norma", step: "listo",
+const row = (over = {}) => ({ isbn: A, title: "Luna <b>", number: 3, series_id: null, owned: false, author: "Sol", step: "listo",
   cover: { id: "00000000-0000-4000-8000-000000000001", title: "Luna", original: "月", author: "Sol", lang: "ja", file: "a.jpg" }, ...over });
 const text = value => String(value);
 
@@ -23,14 +23,14 @@ test("dice qué pasa con cada uno", () => {
   assert.match(text(scan.rows([row({ number: null })])), /¿Qué tomo es\?/);
   assert.match(text(scan.rows([row({ step: "error", title: "" })])), /data-do="scan-retry"/);
   const mine = text(scan.rows([row({ owned: true })]));
-  assert.match(mine, /Ya lo tienes/);
+  assert.match(mine, /Lo tienes/);
   assert.doesNotMatch(mine, /<input/);
 });
 
 test("se guarda lo que falta por tener, con su portada", () => {
   const { items, bad } = scan.payload([row(), row({ isbn: B, owned: true })]);
   assert.equal(bad, null);
-  assert.deepEqual(items, [{ isbn: A, title: "Luna <b>", numbers: "3", author: "Sol", publisher: "Norma",
+  assert.deepEqual(items, [{ isbn: A, title: "Luna <b>", numbers: "3", author: "Sol",
     cover: { id: "00000000-0000-4000-8000-000000000001", original: "月", lang: "ja" } }]);
 });
 
@@ -58,22 +58,21 @@ test("un código solo vale si se lee dos veces seguidas", () => {
   assert.deepEqual([A, B, B, B, null, A, A].map(sure), [null, null, B, B, null, null, A]);
 });
 
-test("se llega a escanear desde Añadir y desde la estantería vacía", () => {
-  const state = { photos: [], recognizer: { reads: [] }, series: [], wishes: [], stats: { volumes: 0, series: 0 } };
-  assert.match(text(views.add(state)), /href="#\/escanear"/);
-  assert.match(text(views.emptyShelf(state)), /href="#\/escanear"/);
-  const page = text(views.scan());
+test("Añadir tiene la cámara y el buscador", () => {
+  const page = text(views.add({ series: [] }));
   assert.match(page, /<video[^>]*playsinline/);
   assert.match(page, /data-change="scan-photo"/);
-  assert.match(page, /data-submit="scan-code"/);
+  assert.match(page, /id="q"/);
 });
 
-test("dice en voz alta qué tomo acaba de leer", () => {
-  assert.equal(scan.heard(row({ title: "Luna" })), "Luna 3. Pasa el siguiente.");
-  assert.equal(scan.heard(row({ title: "Luna", owned: true })), "Luna 3 ya lo tienes. Pasa el siguiente.");
-  assert.equal(scan.heard(row({ title: "Luna", number: null })), "Luna, pero no sé qué tomo es. Escríbelo abajo.");
-  assert.equal(scan.heard(row({ title: "", number: null })), "No conozco ese código. Escribe abajo qué es.");
-  assert.equal(scan.heard(row({ title: "", step: "error" })), "Los catálogos no contestan. Escríbelo abajo o reintenta.");
+test("contesta en grande si lo tienes", () => {
+  const says = (over, series) => { const { kind, body } = scan.heard(row({ title: "Luna", ...over }), series); return [kind, text(body).replace(/<[^>]+>/g, "|")]; };
+  assert.deepEqual(says({}), ["falta", "|No lo tienes|Luna 3"]);
+  assert.deepEqual(says({ owned: true }), ["tienes", "|Lo tienes|Luna 3"]);
+  assert.deepEqual(says({ number: null })[1], "|¿Qué tomo es?|Es de Luna. Escribe abajo el número.");
+  assert.match(says({ title: "" })[1], /No lo conozco/);
+  assert.match(says({ title: "", step: "error" })[1], /Sin respuesta/);
+  assert.match(says({ series_id: 7 }, [{ id: 7, summary: { wanted: [3] } }])[1], /Está en Quiero/);
 });
 
 test("de lo que ya tienes sale tu portada", () => {

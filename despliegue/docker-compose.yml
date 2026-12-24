@@ -4,7 +4,7 @@ services:
     build: ./src
     container_name: mangado
     restart: unless-stopped
-    mem_limit: 3g        # una foto de 108 Mpx llega a ~2 GB
+    mem_limit: 3g        # una foto de portada de 108 Mpx llega a ~2 GB
     memswap_limit: 3g
     logging:
       driver: json-file
@@ -16,7 +16,6 @@ services:
     environment:
       TZ: Europe/Madrid
       MANGADO_DATA: /coleccion
-      MANGADO_DEMO: "0"
       MANGADO_COPIAS: "14"
       MANGADO_ALLOWED_HOSTS: "${DNS_TS:?}"
     volumes:

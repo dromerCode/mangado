@@ -1,208 +1,176 @@
-import io
 import json
-from datetime import date, timedelta
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
 
 from app.main import create_app
-from app.match import Barcode, Line, Reading
 
-BOX = (0.1, 0.1, 0.13, 0.6)
-
-
-class FakeEyes:
-    name, reads = "prueba", ["codigos", "texto"]
-    reading = Reading()
-
-    def read(self, image):
-        return self.reading
+ISBN = "9780306406157"
 
 
 @pytest.fixture
-def eyes():
-    return FakeEyes()
+def api(tmp_path):
+    return TestClient(base_url="http://localhost", app=create_app(tmp_path))
 
 
-@pytest.fixture
-def api(tmp_path, eyes):
-    return TestClient(base_url="http://localhost", app=create_app(tmp_path, eyes, demo=False))
+def note(api, title="Akira", numbers="1", state="tengo", **extra):
+    return api.post("/api/apuntar", json={"state": state, "items": [{"title": title, "numbers": numbers, **extra}]})
 
 
-def photo(size=(300, 200), exif=None):
-    out = io.BytesIO()
-    Image.new("RGB", size, "white").save(out, "JPEG", **({"exif": exif} if exif else {}))
-    return {"foto": ("f.jpg", out.getvalue(), "image/jpeg")}
-
-
-def new(api, title="Akira", **extra):
-    r = api.post("/api/series", json={"title": title, **extra})
+def new(api, *args, **extra):
+    r = note(api, *args, **extra)
     assert r.status_code == 201, r.text
-    return r.json()["id"]
+    return r.json()["series"][0]
 
 
 def only(api):
-    return api.get("/api/estado").json()["series"][0]
+    [s] = api.get("/api/estado").json()["series"]
+    return s
 
 
-def test_alta_manual_y_persistencia(tmp_path, api):
-    new(api, numbers="1-3, 5", published=6, location="Salón")
-    other = TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=True))  # segundo arranque sobre los mismos datos
-    s = other.get("/api/estado").json()["series"]
-    assert len(s) == 1  # y el ejemplo no se cuela
-    assert s[0]["summary"]["owned"] == [1, 2, 3, 5] and s[0]["summary"]["missing"] == [4, 6]
-    assert s[0]["author"] == "Katsuhiro Otomo"  # del catálogo local
+def lists(api):
+    return {k: only(api)["summary"][k] for k in ("owned", "wanted")}
 
 
-def test_no_duplica_series(api):
-    new(api, "Una voz silenciosa")
-    assert api.post("/api/series", json={"title": "UNA VOZ  SILENCIOSA"}).status_code == 409
+def mark(api, sid, number, state):
+    return api.patch(f"/api/series/{sid}/tomos/{number}", json={"state": state})
 
 
-def test_numeros_mal_escritos_no_dejan_nada_a_medias(api):
-    assert api.post("/api/series", json={"title": "X", "numbers": "doce"}).status_code == 422
+def test_apuntar_y_que_siga_ahi(tmp_path, api):
+    new(api, numbers="1-3, 5")
+    other = TestClient(base_url="http://localhost", app=create_app(tmp_path))  # segundo arranque sobre los mismos datos
+    assert lists(other) == {"owned": [1, 2, 3, 5], "wanted": [4]}
+    assert only(other)["author"] == "Katsuhiro Otomo"  # del catálogo local
+
+
+def test_el_mismo_titulo_es_la_misma_serie(api):
+    a, b = new(api, "Una voz silenciosa"), new(api, "UNA VOZ  SILENCIOSA", "2")
+    assert a == b and lists(api)["owned"] == [1, 2]
+
+
+def test_cuenta_solo_lo_nuevo(api):
+    new(api, numbers="1-3")
+    assert note(api, numbers="2-5").json()["added"] == 2
+
+
+def test_querer_y_luego_tener(api):
+    sid = new(api, numbers="1", state="quiero")
+    assert lists(api) == {"owned": [], "wanted": [1]}
+    mark(api, sid, 1, "tengo")
+    assert lists(api) == {"owned": [1], "wanted": []}
+    assert note(api, numbers="1-2", state="quiero").json()["added"] == 1  # querer el que ya tienes no te lo quita
+    assert lists(api) == {"owned": [1], "wanted": [2]}
+
+
+def test_un_hueco_quitado_no_vuelve(api):
+    sid = new(api, numbers="1, 4")
+    assert lists(api)["wanted"] == [2, 3]
+    mark(api, sid, 2, "nada")
+    assert lists(api)["wanted"] == [3]
+    new(api, numbers="6")
+    assert lists(api)["wanted"] == [3, 5]
+    mark(api, sid, 2, "olvidar")  # deshacer
+    assert lists(api)["wanted"] == [2, 3, 5]
+
+
+def test_no_completar_quita_los_huecos_pero_no_lo_que_pediste(api):
+    sid = new(api, numbers="1, 4")
+    mark(api, sid, 9, "quiero")
+    assert api.patch(f"/api/series/{sid}", json={"follow": False}).status_code == 200
+    assert lists(api)["wanted"] == [9]
+    new(api, numbers="7")
+    assert lists(api)["wanted"] == [9]
+
+
+def test_todo_o_nada(api):
+    items = [{"title": "Akira", "numbers": "1"}, {"title": "Nana", "numbers": "doce"}]
+    assert api.post("/api/apuntar", json={"items": items}).status_code == 422
+    for bad in ({"numbers": ""}, {"numbers": "  ,"}, {"title": ""}, {"numbers": "1-2", "isbn": ISBN}, {"isbn": "123"}):
+        assert note(api, **bad).status_code == 422, bad
+    assert note(api, state="vendido").status_code == 422
+    assert note(api, series_id=99).status_code == 404
     assert api.get("/api/estado").json()["series"] == []
-
-
-def test_marcar_quitar_y_no_pisar(api):
-    sid = new(api, numbers="1")
-    api.patch(f"/api/series/{sid}/tomos/1", json={"acquired_on": "2020-01-01", "price": 9.5})
-    api.put(f"/api/series/{sid}/tomos", json={"numbers": "1-2"})
-    v = only(api)["volumes"]
-    assert (v[0]["acquired_on"], v[0]["price"]) == ("2020-01-01", 9.5)
-    assert v[1]["acquired_on"] == date.today().isoformat()
-    api.put(f"/api/series/{sid}/tomos", json={"numbers": "2", "owned": False})
-    assert only(api)["summary"]["owned"] == [1]
 
 
 def test_borrar_y_recuperar(api):
     sid = new(api, numbers="1-2")
     api.delete(f"/api/series/{sid}")
     assert api.get("/api/estado").json()["series"] == []
-    assert api.put(f"/api/series/{sid}/tomos", json={"numbers": "3"}).status_code == 404
+    assert mark(api, sid, 3, "tengo").status_code == 404
     api.post(f"/api/series/{sid}/recuperar")
-    assert only(api)["summary"]["owned"] == [1, 2]
+    assert lists(api)["owned"] == [1, 2]
 
 
-def test_aviso_se_va_al_comprarlo_o_descartarlo(api):
-    sid = new(api, numbers="1")
-    ayer = (date.today() - timedelta(days=1)).isoformat()
-    for n in (2, 3):
-        api.patch(f"/api/series/{sid}/tomos/{n}", json={"release_date": ayer})
-    assert [a["number"] for a in api.get("/api/avisos").json()] == [2, 3]
-    api.patch(f"/api/series/{sid}/tomos/2", json={"owned": True})
-    api.patch(f"/api/series/{sid}/tomos/3", json={"dismissed": True})
-    assert api.get("/api/avisos").json() == []
+def test_no_se_puede_poner_el_nombre_de_otra(api):
+    new(api)
+    sid = new(api, "Nana")
+    assert api.patch(f"/api/series/{sid}", json={"title": "AKIRA"}).status_code == 409
 
 
-def test_deseo_se_cumple_al_tener_el_tomo(api):
-    sid = new(api, numbers="1")
-    wish = {"title": "Akira", "series_id": sid, "number": 2, "target_price": 8}
-    assert api.post("/api/deseos", json=wish).status_code == 201
-    assert api.post("/api/deseos", json=wish).status_code == 409
-    api.put(f"/api/series/{sid}/tomos", json={"numbers": "2"})
-    assert api.get("/api/estado").json()["wishes"] == []
+def test_el_codigo_se_queda_en_el_ultimo_que_digas(api):
+    sid = new(api, numbers="1", isbn="978-0-306-40615-7")
+    new(api, "Nana", numbers="4", isbn=ISBN)
+    isbns = {(s["title"], v["number"]): v["isbn"] for s in api.get("/api/estado").json()["series"] for v in s["volumes"]}
+    assert isbns == {("Akira", 1): None, ("Nana", 4): ISBN}
+    api.delete(f"/api/series/{sid}")
 
 
-def test_isbn(api):
-    a, b = new(api, "Akira", numbers="1"), new(api, "Nana", numbers="1")
-    assert api.patch(f"/api/series/{a}/tomos/1", json={"isbn": "978-0-306-40615-7"}).status_code == 200
-    assert api.patch(f"/api/series/{a}/tomos/1", json={"isbn": "123"}).status_code == 422
-    assert api.patch(f"/api/series/{b}/tomos/1", json={"isbn": "9780306406157"}).status_code == 409
-    api.delete(f"/api/series/{a}")  # el de una serie borrada no bloquea
-    assert api.patch(f"/api/series/{b}/tomos/1", json={"isbn": "9780306406157"}).status_code == 200
+def test_el_codigo_se_recuerda_al_quitar_el_tomo(api):
+    sid = new(api, numbers="1", isbn=ISBN)
+    mark(api, sid, 1, "nada")
+    assert only(api)["volumes"][0]["isbn"] == ISBN
+    r = api.get(f"/api/codigo/{ISBN}").json()
+    assert (r["title"], r["number"], r["owned"]) == ("Akira", 1, False)
 
 
-def test_foto_propone_y_solo_entra_al_confirmar(api, eyes, tmp_path):
-    eyes.reading = Reading(lines=[Line("CHAINSAW MAN 4", 0.9, BOX)])
-    p = api.post("/api/fotos", files=photo()).json()
-    assert p["result"]["proposals"][0]["numbers"] == [4]
-    estado = api.get("/api/estado").json()
-    assert estado["series"] == [] and estado["photos"][0]["id"] == p["id"]
-    assert api.get(f"/api/fotos/{p['id']}/imagen").headers["content-type"] == "image/jpeg"
-    # Corrijo: eran el 4 y el 5
-    r = api.post(f"/api/fotos/{p['id']}/confirmar", json={"items": [{"title": "Chainsaw Man", "numbers": "4-5", "location": "Salón"}]})
-    assert r.json() == {"added": 2}
-    assert only(api)["summary"]["owned"] == [4, 5]
-    assert list((tmp_path / "fotos").iterdir()) == []
-    assert api.get(f"/api/fotos/{p['id']}").status_code == 404
-
-
-def test_foto_confirmacion_es_todo_o_nada(api):
-    p = api.post("/api/fotos", files=photo()).json()
-    bad = {"items": [{"title": "Akira", "numbers": "1"}, {"title": "", "numbers": "2"}]}
-    assert api.post(f"/api/fotos/{p['id']}/confirmar", json=bad).status_code == 422
-    assert api.get("/api/estado").json()["series"] == []
-    assert api.get(f"/api/fotos/{p['id']}").status_code == 200
-
-
-def test_codigo_nuevo_se_aprende(api, eyes):
-    eyes.reading = Reading(barcodes=[Barcode("9780306406157", BOX)])
-    p = api.post("/api/fotos", files=photo()).json()
-    assert p["result"]["unknown_codes"][0]["isbn"] == "9780306406157" and p["result"]["proposals"] == []
-    item = {"title": "Akira", "numbers": "2", "isbn": "9780306406157"}
-    assert api.post(f"/api/fotos/{p['id']}/confirmar", json={"items": [item]}).status_code == 200
-    again = api.post("/api/fotos", files=photo()).json()["result"]["proposals"][0]
-    assert (again["title"], again["owned_already"]) == ("Akira", [2])
-
-
-def test_archivos_raros(api):
-    assert api.post("/api/fotos", files={"foto": ("x.jpg", b"no soy una foto", "image/jpeg")}).status_code == 422
-    assert api.get("/api/fotos/..%2F..%2Fmangado.db/imagen").status_code == 404
-
-
-def test_la_foto_guardada_no_lleva_exif(api, tmp_path):
-    exif = Image.Exif()
-    exif[0x010F] = "MarcaDelMovil"
-    api.post("/api/fotos", files=photo(exif=exif.tobytes()))
-    saved = next((tmp_path / "fotos").iterdir())
-    assert b"MarcaDelMovil" not in saved.read_bytes()
-
-
-def test_ejemplo_marcado_y_separable(tmp_path, eyes):
-    api = TestClient(base_url="http://localhost", app=create_app(tmp_path, eyes, demo=True))
-    estado = api.get("/api/estado").json()
-    assert estado["demo"] and all(s["demo"] for s in estado["series"])
-    # Lo mío se llama igual que una del ejemplo: no se mezclan
-    new(api, "Akira", numbers="1-2")
-    eyes.reading = Reading(lines=[Line("NANA 3", 0.9, BOX)])
-    p = api.post("/api/fotos", files=photo()).json()
-    assert p["result"]["proposals"][0]["numbers"] == [3]  # el ejemplo «tiene» el 3, yo no
-    api.post(f"/api/fotos/{p['id']}/confirmar", json={"items": [{"title": "Nana", "numbers": "3"}]})
-    api.delete("/api/ejemplo")
-    estado = api.get("/api/estado").json()
-    assert not estado["demo"] and estado["wishes"] == []
-    assert {s["title"]: s["summary"]["owned"] for s in estado["series"]} == {"Akira": [1, 2], "Nana": [3]}
+def test_numero_imposible(api):
+    sid = new(api)
+    assert mark(api, sid, 1000, "tengo").status_code == 422
+    assert mark(api, sid, 0, "tengo").status_code == 200
+    assert mark(api, 10**30, 1, "tengo").status_code == 404
 
 
 def test_otra_web_no_puede_escribir(api):
-    assert api.post("/api/series", json={"title": "X"}, headers={"sec-fetch-site": "cross-site"}).status_code == 403
+    r = api.post("/api/apuntar", json={"items": [{"title": "X", "numbers": "1"}]}, headers={"sec-fetch-site": "cross-site"})
+    assert r.status_code == 403
 
 
 def test_exportar(api):
-    new(api, numbers="1")
+    new(api)
     assert json.loads(api.get("/api/exportar").content)["series"][0]["title"] == "Akira"
 
 
-def test_tienda_isbn_sigue_disponible_al_quitar_tomo(api):
-    sid = new(api, numbers="1-3", published=4)
-    url = f"/api/series/{sid}/tomos/2"
-    assert api.patch(url, json={"isbn": "978-0-306-40615-7"}).status_code == 200
-    assert api.patch(url, json={"owned": False}).status_code == 200
-    series = only(api)
-    assert series["summary"]["missing"] == [2, 4]
-    assert series["summary"]["owned"] == [1, 3]
-    assert [(v["number"], v["isbn"]) for v in series["volumes"] if v["isbn"]] == [(2, "9780306406157")]
-    assert api.patch(url, json={"owned": True}).status_code == 200
-    assert only(api)["summary"]["missing"] == [4]
+OLD = """
+CREATE TABLE series (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '[]', author TEXT NOT NULL DEFAULT '',
+  publisher TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'abierta' CHECK (status IN ('abierta','completa','pausada')),
+  published INTEGER, follow INTEGER NOT NULL DEFAULT 1, location TEXT NOT NULL DEFAULT '', look TEXT NOT NULL DEFAULT '{}',
+  demo INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, deleted_at TEXT
+);
+CREATE TABLE volumes (
+  series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE, number INTEGER NOT NULL,
+  owned INTEGER NOT NULL DEFAULT 0, isbn TEXT UNIQUE, price REAL, acquired_on TEXT, release_date TEXT,
+  dismissed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (series_id, number)
+);
+CREATE TABLE loans (
+  series_id INTEGER NOT NULL, number INTEGER NOT NULL, borrower TEXT NOT NULL, lent_on TEXT NOT NULL,
+  PRIMARY KEY (series_id, number), FOREIGN KEY (series_id, number) REFERENCES volumes(series_id, number) ON DELETE CASCADE
+);
+INSERT INTO series (id, title, publisher, published, location, created_at, demo) VALUES
+  (1, 'Akira', 'Norma', 6, 'Salón', '2026-12-01', 0), (2, 'Ejemplo', '', 3, '', '2026-12-01', 1);
+INSERT INTO volumes (series_id, number, owned, price) VALUES (1, 1, 1, 9.5), (1, 3, 1, NULL), (2, 1, 1, NULL);
+INSERT INTO loans VALUES (1, 1, 'Ana', '2026-12-02');
+"""
 
 
-def test_editar_sin_sitio_ni_color_conserva_el_sitio_y_vuelve_al_color_de_la_portada(api):
-    """Los sitios ya no salen en pantalla, pero lo que estuviera apuntado no se pierde al guardar."""
-    sid = api.post("/api/series", json={"title": "Con sitio", "numbers": "1", "location": "Salón"}).json()["id"]
-    api.patch(f"/api/series/{sid}", json={"look": {"color": 3, "motif": "luna", "font": 1}})
-    assert api.patch(f"/api/series/{sid}", json={"title": "Otro título", "look": {"color": None, "motif": "luna", "font": 1}}).status_code == 200
-    mine = next(s for s in api.get("/api/estado").json()["series"] if s["id"] == sid)
-    assert (mine["title"], mine["location"]) == ("Otro título", "Salón")
-    assert mine["look"].get("color") is None
+def test_una_base_de_la_version_anterior_se_abre(tmp_path):
+    with sqlite3.connect(tmp_path / "mangado.db") as db:
+        db.executescript(OLD)
+    for _ in range(2):  # y volver a arrancar no cambia nada
+        api = TestClient(base_url="http://localhost", app=create_app(tmp_path))
+        assert only(api)["title"] == "Akira" and lists(api) == {"owned": [1, 3], "wanted": [2]}
+    assert new(api, "Nana") and mark(api, 1, 2, "quiero").status_code == 200
+    with sqlite3.connect(tmp_path / "mangado.db") as db:  # lo de antes no se borra
+        assert db.execute("SELECT borrower FROM loans").fetchall() == [("Ana",)]
+        assert db.execute("SELECT price FROM volumes WHERE series_id=1 AND number=1").fetchone() == (9.5,)

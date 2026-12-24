@@ -4,15 +4,19 @@ export function validISBN(code) {
     [...code].reduce((sum, d, i) => sum + Number(d) * (i % 2 ? 3 : 1), 0) % 10 === 0;
 }
 
-export function byISBN(text, series) {
+/** Las cifras de un código escrito con espacios, guiones o «ISBN» delante. null si no lo parece. */
+export function codeIn(text) {
   const code = text.trim().replace(/^isbn(?:-13)?[:\s]*/i, "").replace(/[\s-]/g, "");
-  if (!/^\d{8,}$/.test(code) && !/^isbn[\s:-]/i.test(text.trim())) return null;
-  if (!validISBN(code)) return { invalid: true };
+  return /^\d{8,}$/.test(code) ? code : null;
+}
+
+/** El tomo que lleva ese código, si ya lo has apuntado alguna vez. */
+export function byISBN(code, series) {
   for (const s of series) {
-    const volume = s.volumes.find(v => v.isbn === code);
+    const volume = s.volumes.find((v) => v.isbn === code);
     if (volume) return { series: s, number: volume.number };
   }
-  return { unknown: true };
+  return null;
 }
 
 // Cada dígito ocupa siete módulos en cuatro franjas. El primer 9 se

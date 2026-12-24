@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { search, verdict } from "../../web/js/search.js";
+import { search } from "../../web/js/search.js";
+import { numbersIn } from "../../web/js/lib.js";
+import { byISBN, codeIn, scanLine, validISBN } from "../../web/js/isbn.js";
 import { artwork, lookOf, MOTIFS } from "../../web/js/spine.js";
 
-const s = (title, alt = [], summary = {}) => ({ title, alt, summary: { owned: [], upcoming: [], missing: [], published: 0, ...summary } });
+const s = (title, alt = [], volumes = []) => ({ title, alt, volumes });
 const all = [s("Vinland Saga"), s("Mob Psycho 100"), s("Los diarios de la boticaria", ["The Apothecary Diaries"]), s("Pokémon"), s("Akira"), s("20th Century Boys")];
 const names = (q) => search(q, all).results.map((x) => x.title);
 
@@ -18,21 +20,40 @@ test("encuentra por trozos, sin acentos y por el otro título", () => {
 });
 
 test("separa el tomo sin romper títulos con número", () => {
-  assert.equal(search("vinland 12", all).number, 12);
-  assert.equal(search("mob psycho 100", all).number, null);
-  assert.equal(search("mob psycho 100 3", all).number, 3);
-  assert.equal(search("20th", all).number, null);
+  assert.deepEqual(search("vinland 12", all).numbers, [12]);
+  assert.deepEqual(search("vinland 1-3, 5", all).numbers, [1, 2, 3, 5]);
+  assert.deepEqual(search("mob psycho 100", all).numbers, []);
+  assert.deepEqual(search("mob psycho 100 3", all).numbers, [3]);
+  assert.deepEqual(search("20th", all).numbers, []);
+  assert.deepEqual([search("bleach 5", all).title, search("bleach", all).title], ["bleach", "bleach"]);
 });
 
-test("veredicto", () => {
-  const x = s("X", [], { owned: [1, 2], upcoming: [5], published: 4 });
-  assert.equal(verdict(x, 2), "tienes");
-  assert.equal(verdict(x, 3), "falta");
-  assert.equal(verdict(x, 5), "no-ha-salido");
-  assert.equal(verdict(x, 9), "falta-sin-datos");
+test("lee los tomos escritos de cualquier manera", () => {
+  assert.deepEqual(numbersIn("1-3, 5"), [1, 2, 3, 5]);
+  assert.deepEqual(numbersIn(" 7 ; 2 - 4  2"), [2, 3, 4, 7]);
+  assert.deepEqual(numbersIn(""), []);
+  assert.deepEqual(numbersIn("hola, 3-, -2, 5-1, 0-1"), [0, 1]);
+  assert.equal(numbersIn("1-999999999").length, 0);
+});
+
+test("códigos: cuáles son de libro y cuál es tuyo", () => {
+  assert.equal(codeIn("ISBN-13: 978-0-306-40615-7"), "9780306406157");
+  assert.equal(codeIn("akira 3"), null);
+  assert.equal(validISBN("9791090636071"), true);
+  assert.equal(validISBN("4006381333931"), false);
+  const [luna] = [s("Luna", [], [{ number: 1, isbn: null }, { number: 4, isbn: "9780306406157" }])];
+  assert.deepEqual(byISBN("9780306406157", [luna]), { series: luna, number: 4 });
+  assert.equal(byISBN("9783161484100", [luna]), null);
+  assert.equal(scanLine(new Uint8Array(300)), undefined);
 });
 
 test("cada serie tiene siempre el mismo lomo y todos los motivos dibujan", () => {
   assert.deepEqual(lookOf(s("Akira")), lookOf(s("Akira")));
-  for (const motif of MOTIFS) assert.doesNotMatch(artwork({ title: "A'(b)", look: { motif } }, 5, 26, 150), /NaN|undefined/);
+  const drawn = new Set();
+  for (let i = 0; i < 400; i++) {
+    const it = s(`A'(${i})`);
+    drawn.add(lookOf(it).motif);
+    assert.doesNotMatch(artwork(it, 5, 26, 150), /NaN|undefined/);
+  }
+  assert.equal(drawn.size, MOTIFS.length);
 });

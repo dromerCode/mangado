@@ -1,6 +1,5 @@
 // Los libros en 3D: qué cara tiene cada uno y dónde va. Solo cuentas; quien los mueve es stage.js.
 import { ranges } from "./lib.js";
-import { labels } from "./reading.js";
 import { COLORS, WIDTHS, lookOf } from "./spine.js";
 
 const FLAT = .66; // proporción de un tomo sin portada
@@ -13,44 +12,29 @@ const light = (hex) => {
 /** Blanco o negro, lo que más contraste: con uno de los dos siempre se llega a 4,5. */
 export const inkOn = (hex) => (light(hex) > .179 ? "#000000" : "#ffffff");
 
-/** La cara de un tomo. El color elegido a mano manda; si no, el de su portada; si no tiene, el del dibujo. */
+/** La cara de un tomo: el color de su portada o, si no tiene, el del dibujo. */
 export function look(s, n) {
-  const drawn = lookOf(s), cover = s.covers?.[n], [paint, , , ink] = COLORS[drawn.color];
-  const picked = s.look?.color != null || !cover;
-  const bg = picked ? paint : cover.color;
-  return { bg, ink: picked ? ink : inkOn(bg), font: drawn.font, image: cover ? `/api/portadas/${cover.id}` : null, ratio: cover?.ratio || FLAT };
+  const drawn = lookOf(s), cover = s.covers?.[n], [paint, , , ink] = COLORS[drawn.color], bg = cover ? cover.color : paint;
+  return { bg, ink: cover ? inkOn(bg) : ink, font: drawn.font, image: cover ? `/api/portadas/${cover.id}` : null, ratio: cover?.ratio || FLAT };
 }
-
-const SAYS = { tienes: "lo tienes", falta: "te falta", viene: "no ha salido", digital: "solo en Kavita" };
 
 export function volumeBooks(s) {
-  const { owned, missing, upcoming } = s.summary, digital = s.kavita?.numbers || [];
-  const mine = new Set(owned), late = new Set(missing), soon = new Set(upcoming), files = new Set(digital);
-  return [...new Set([...owned, ...missing, ...upcoming, ...digital])].sort((a, b) => a - b).map((n) => {
-    const state = mine.has(n) ? "tienes" : late.has(n) ? "falta" : soon.has(n) ? "viene" : "digital";
-    const v = s.volumes.find((x) => x.number === n), read = v?.progress || "sin_leer";
-    const reads = state === "tienes" || files.has(n) || read !== "sin_leer";
-    const label = [`Tomo ${n}`, SAYS[state], s.title, state !== "digital" && files.has(n) && "en Kavita", reads && labels[read], v?.borrower && `prestado a ${v.borrower}`].filter(Boolean).join(", ");
-    return { key: `${s.id}-${n}`, s, n, state, read, label };
-  });
+  const mine = new Set(s.summary.owned);
+  return [...mine, ...s.summary.wanted].sort((a, b) => a - b).map((n) => ({ key: `${s.id}-${n}`, s, n, state: mine.has(n) ? "tienes" : "falta",
+    label: `Tomo ${n}, ${mine.has(n) ? "lo tienes" : "lo quieres"}, ${s.title}` }));
 }
 
-/** Un libro por serie. Enseña el tomo que estés leyendo o el primero que tenga portada. */
-export function seriesBooks(state) {
-  const books = state.series.map((s) => {
-    const { owned, missing } = s.summary, seen = (n) => s.covers?.[n];
-    const reading = s.volumes.find((v) => v.progress === "leyendo" && seen(v.number))?.number;
-    const n = reading ?? owned.find(seen) ?? Object.keys(s.covers || {}).map(Number)[0] ?? owned[0] ?? 1;
-    const label = owned.length ? `${s.title}, en papel ${ranges(owned)}${missing.length ? `, faltan ${ranges(missing)}` : ""}` : `${s.title}, ninguno en papel`;
-    return { key: `s${s.id}`, s, n, state: owned.length ? "tienes" : "viene", home: true, label };
-  });
-  return [...books.filter((b) => b.s.summary.owned.length), ...books.filter((b) => !b.s.summary.owned.length)];
-}
+/** Un libro por serie de la que tengas algo. Enseña el primer tomo que tenga portada. */
+export const seriesBooks = (state) => state.series.filter((s) => s.summary.owned.length).map((s) => {
+  const { owned, wanted } = s.summary;
+  return { key: `s${s.id}`, s, n: owned.find((n) => s.covers?.[n]) ?? owned[0], state: "tienes", home: true,
+    label: `${s.title}, tienes ${ranges(owned)}${wanted.length ? `, quieres ${ranges(wanted)}` : ""}` };
+});
 
 /** Huecos para la estantería vacía: tocar el del centro lleva a Añadir. */
 export function ghosts() {
-  const summary = { owned: [], missing: [], upcoming: [], published: 1 };
-  return Array.from({ length: 7 }, (_, i) => ({ key: `hueco-${i}`, s: { id: null, title: "", look: {}, covers: {}, volumes: [], summary }, n: 1, state: "viene", read: "sin_leer", ghost: true, label: "Añadir la primera serie" }));
+  const summary = { owned: [], wanted: [], gaps: [] };
+  return Array.from({ length: 7 }, (_, i) => ({ key: `hueco-${i}`, s: { id: null, title: "", look: {}, covers: {}, volumes: [], summary }, n: 1, state: "falta", ghost: true, label: "Añadir la primera serie" }));
 }
 
 /** Medidas de cada libro para un alto dado. `x` es su sitio en la fila de lomos, sin contar el hueco del centro. */

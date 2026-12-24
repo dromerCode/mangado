@@ -3,12 +3,28 @@ from __future__ import annotations
 
 import colorsys
 import io
+import json
+import sys
+import urllib.request
 import uuid
 
 from PIL import Image, ImageDraw
 
 from app.covers import Option, SourceError, key
-from app.store import DEMO
+
+# Una colección de muestra. Los tomos son inventados.
+DEMO = [("Frieren", "Kanehito Yamada y Tsukasa Abe", "1-8, 10", "12"), ("Chainsaw Man", "Tatsuki Fujimoto", "1-12, 14-16", "17"),
+        ("Witch Hat Atelier", "Kamome Shirahama", "1-12", ""), ("Akira", "Katsuhiro Otomo", "1-6", ""), ("Yotsuba", "Kiyohiko Azuma", "1-9, 13", ""),
+        ("Vinland Saga", "Makoto Yukimura", "1-19", "20-22"), ("Dandadan", "Yukinobu Tatsu", "1-7, 9", ""), ("Nana", "Ai Yazawa", "1-21", ""),
+        ("Slam Dunk", "Takehiko Inoue", "", "1"), ("Mushishi", "Yuki Urushibara", "1-4", "")]
+
+
+def fill(url: str) -> None:
+    """Mete la muestra en un MangaDõ vacío:  python -m tests.tools.fake_covers http://127.0.0.1:9602"""
+    for place, state in ((2, "tengo"), (3, "quiero")):
+        items = [{"title": d[0], "author": d[1], "numbers": d[place]} for d in DEMO if d[place]]
+        body = json.dumps({"state": state, "items": items}).encode()
+        urllib.request.urlopen(urllib.request.Request(f"{url}/api/apuntar", body, {"Content-Type": "application/json"})).read()
 
 ORIGINAL = {"Akira": "アキラ", "Frieren": "葬送のフリーレン", "Chainsaw Man": "チェンソーマン", "Nana": "ナナ"}
 
@@ -73,3 +89,7 @@ class FakeBooks:
             raise SourceError("caído")
         title, number = self.known.get(isbn, (None, None))
         return {"title": title, "number": number, "author": "", "publisher": ""} if title else None
+
+
+if __name__ == "__main__":
+    fill(sys.argv[1])

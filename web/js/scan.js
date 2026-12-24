@@ -18,20 +18,25 @@ export function edit(row, name, value) {
 }
 
 export function payload(list) {
-  const wanted = list.filter((r) => !r.owned);
+  const fresh = list.filter((r) => !r.owned);
   return {
-    bad: wanted.find((r) => !whole(r))?.isbn ?? null,
-    items: wanted.filter(whole).map((r) => ({ isbn: r.isbn, title: r.title.trim(), numbers: String(r.number), author: r.author, publisher: r.publisher,
+    bad: fresh.find((r) => !whole(r))?.isbn ?? null,
+    items: fresh.filter(whole).map((r) => ({ isbn: r.isbn, title: r.title.trim(), numbers: String(r.number), author: r.author,
       ...(r.series_id && { series_id: r.series_id }), ...(r.cover && { cover: { id: r.cover.id, original: r.cover.original.slice(0, 300), lang: r.cover.lang } }) })),
   };
 }
 
-const says = (r) => r.step === "buscando" ? "Buscando…" : r.step === "error" ? "Sin respuesta. Escríbelo o reintenta." : !r.title.trim() ? "No lo conozco. Dime qué es y me lo quedo."
-  : r.number == null ? "¿Qué tomo es?" : r.series_id ? "De una serie que ya tienes" : [r.publisher, r.author].filter(Boolean).join(" · ");
+const wanted = (r, series) => Boolean(series.find((s) => s.id === r.series_id)?.summary.wanted.includes(r.number));
+const says = (r, series = []) => r.step === "buscando" ? "Buscando…" : r.step === "error" ? "Sin respuesta. Escríbelo o reintenta." : !r.title.trim() ? "No lo conozco. Dime qué es y me lo quedo."
+  : r.number == null ? "¿Qué tomo es?" : `No lo tienes${wanted(r, series) ? ". Está en Quiero" : ""}`;
 
-/** Lo que se dice bajo la cámara, para no tener que mirar la lista en cada tomo. */
-export const heard = (r) => r.step === "error" ? "Los catálogos no contestan. Escríbelo abajo o reintenta." : !r.title ? "No conozco ese código. Escribe abajo qué es."
-  : r.number == null ? `${r.title}, pero no sé qué tomo es. Escríbelo abajo.` : `${r.title} ${r.number}${r.owned ? " ya lo tienes" : ""}. Pasa el siguiente.`;
+/** La respuesta grande bajo la cámara, para no tener que mirar la lista en cada tomo. */
+export function heard(r, series = []) {
+  const [kind, big, text] = r.step === "error" ? ["", "Sin respuesta", "Escríbelo abajo o reintenta."] : !r.title ? ["", "No lo conozco", "Escribe abajo qué es."]
+    : r.number == null ? ["", "¿Qué tomo es?", `Es de ${r.title}. Escribe abajo el número.`] : r.owned ? ["tienes", "Lo tienes", `${r.title} ${r.number}`]
+      : ["falta", "No lo tienes", `${r.title} ${r.number}${wanted(r, series) ? ". Está en Quiero" : ""}`];
+  return { kind, body: html`<span class="big">${big}</span>${text}` };
+}
 
 function art(r, series) {
   const own = series.find((s) => s.id === r.series_id)?.covers?.[r.number];
@@ -40,10 +45,10 @@ function art(r, series) {
 
 export const rows = (list, series = []) => html`${list.map((r) => html`<li class="scan${whole(r) || r.owned || r.step === "buscando" ? "" : " ask"}" data-isbn="${r.isbn}">
   <span class="cover">${art(r, series) && html`<img src="${art(r, series)}" alt="">`}</span>
-  <div>${r.owned ? html`<strong>${r.title} ${r.number}</strong><small>Ya lo tienes</small>` : html`<div class="what">
+  <div>${r.owned ? html`<strong>${r.title} ${r.number}</strong><small>Lo tienes</small>` : html`<div class="what">
       <input name="title" aria-label="Serie" list="titles" maxlength="200" autocomplete="off" placeholder="Serie" value="${r.title}" ${raw(r.step === "buscando" ? "disabled" : "")}>
       <input name="number" aria-label="Tomo" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="Tomo" value="${r.number ?? ""}" ${raw(r.step === "buscando" ? "disabled" : "")}></div>
-    <small><span class="says">${says(r)}</span> <span class="code">${r.isbn}</span></small>${r.step === "error" && html`<button type="button" class="link" data-do="scan-retry" data-isbn="${r.isbn}">Reintentar</button>`}`}</div>
+    <small><span class="says">${says(r, series)}</span> · <span class="code">${r.isbn}</span></small>${r.step === "error" && html`<button type="button" class="link" data-do="scan-retry" data-isbn="${r.isbn}">Reintentar</button>`}`}</div>
   <button type="button" class="x" data-do="scan-drop" data-isbn="${r.isbn}" aria-label="Quitar ${r.title || r.isbn}">${ICONS.close}</button></li>`)}`;
 export { says, whole };
 

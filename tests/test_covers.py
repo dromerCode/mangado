@@ -133,13 +133,13 @@ def web():
 
 @pytest.fixture
 def api(tmp_path, web):
-    return TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=False, covers=web))
+    return TestClient(base_url="http://localhost", app=create_app(tmp_path, covers=web))
 
 
-def add(api, title="Akira", author="Katsuhiro Otomo", **extra):
-    r = api.post("/api/series", json={"title": title, "author": author, **extra})
+def add(api, title="Akira", author="Katsuhiro Otomo", numbers="1", state="tengo", **extra):
+    r = api.post("/api/apuntar", json={"state": state, "items": [{"title": title, "author": author, "numbers": numbers, **extra}]})
     assert r.status_code == 201, r.text
-    return r.json()["id"]
+    return r.json()["series"][0]
 
 
 def pull(api):
@@ -154,9 +154,9 @@ def asked(web, what):
     return [c for c in web.calls if c[0] == what]
 
 
-def test_baja_los_que_tienes_los_que_faltan_y_los_proximos(api, web):
+def test_baja_los_que_tienes_y_los_que_quieres(api, web):
     sid = add(api, numbers="1, 3")
-    api.patch(f"/api/series/{sid}/tomos/4", json={"release_date": "2999-01-01"})
+    api.patch(f"/api/series/{sid}/tomos/4", json={"state": "quiero"})
     assert pull(api) == 4
     s = only(api)
     assert sorted(s["covers"]) == ["1", "2", "3", "4"]
@@ -174,7 +174,7 @@ def test_no_vuelve_a_pedir_y_luego_solo_lo_nuevo(api, web):
     pull(api)
     web.calls.clear()
     assert pull(api) == 0 and web.calls == []
-    api.put(f"/api/series/{sid}/tomos", json={"numbers": "3"})
+    api.patch(f"/api/series/{sid}/tomos/3", json={"state": "tengo"})
     assert pull(api) == 1
     assert [c[2] for c in asked(web, "image")] == ["3.jpg"] and not asked(web, "search")
 
@@ -189,10 +189,10 @@ def test_lo_que_no_tiene_portada_no_se_pide_en_cada_vuelta(api, web):
 
 
 def test_a_mangadex_solo_va_el_titulo(api, web):
-    add(api, numbers="1", publisher="Norma", location="Casa")
+    add(api, numbers="1", isbn="9780306406157")
     pull(api)
     assert asked(web, "search") == [("search", "Akira")]
-    assert "Norma" not in str(web.calls) and "Casa" not in str(web.calls) and "Otomo" not in str(web.calls)
+    assert "9780306406157" not in str(web.calls) and "Otomo" not in str(web.calls)
 
 
 def test_con_otro_autor_no_pone_ninguna(api, web):
@@ -301,20 +301,14 @@ def test_una_imagen_rota_se_salta(api, web):
     assert sorted(only(api)["covers"]) == ["2"]
 
 
-def test_no_entran_en_el_json_ni_rompen_deshacer(api, web):
-    payload = {"series": [{"id": 1, "title": "Akira", "author": "Katsuhiro Otomo", "location": "Salón", "volumes": [{"number": 1, "owned": True}]}], "wishes": []}
-    review = api.post("/api/inicio", json={"backup": payload}).json()["review"]
-    assert api.post("/api/inicio", json={"backup": payload, "review": review}).status_code == 200
+def test_no_entran_en_el_json(api, web):
+    add(api)
     assert pull(api) == 1
-    state = api.get("/api/estado").json()
-    assert state["can_undo_start"] is True
-    saved = api.get("/api/exportar").json()
-    assert "covers" not in saved["series"][0] and saved["series"][0]["location"] == "Salón"
-    assert api.post("/api/inicio/deshacer").status_code == 200
+    assert "covers" not in api.get("/api/exportar").json()["series"][0]
 
 
 def test_apagado_no_pide_nada(tmp_path):
-    api = TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=False))
+    api = TestClient(base_url="http://localhost", app=create_app(tmp_path))
     sid = add(api, numbers="1")
     assert pull(api) == 0
     assert api.get("/api/estado").json()["covers_busy"] is False
@@ -339,18 +333,18 @@ def test_portada_inexistente_o_con_truco(api):
 
 def test_una_base_antigua_se_abre_y_las_busca(tmp_path, web):
     import sqlite3
-    first = TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=False))
+    first = TestClient(base_url="http://localhost", app=create_app(tmp_path))
     add(first, numbers="1")
     with sqlite3.connect(tmp_path / "mangado.db") as db:
         db.execute("DROP TABLE covers")
         db.execute("DROP TABLE cover_sources")
-    api = TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=False, covers=web))
+    api = TestClient(base_url="http://localhost", app=create_app(tmp_path, covers=web))
     assert pull(api) == 1
 
 
 def test_el_hilo_trabaja_solo_y_se_para(tmp_path, web):
     import time
-    with TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=False, covers=web)) as api:
+    with TestClient(base_url="http://localhost", app=create_app(tmp_path, covers=web)) as api:
         add(api, numbers="1")
         end = time.monotonic() + 5
         while time.monotonic() < end and (api.get("/api/estado").json()["covers_busy"] or not only(api)["covers"]):
@@ -434,13 +428,6 @@ def test_buscar_dice_cual_tienes_ya(api, web):
     assert api.get("/api/buscar", params={"q": "nana"}).json()[0]["series_id"] is None
 
 
-def test_buscar_no_cuenta_ni_toca_el_ejemplo(tmp_path, web):
-    api = TestClient(base_url="http://localhost", app=create_app(tmp_path, demo=True, covers=web))
-    before = len(api.get("/api/estado").json()["series"])
-    assert api.get("/api/buscar", params={"q": "akira"}).json()[0]["series_id"] is None
-    assert len(api.get("/api/estado").json()["series"]) == before
-
-
 def test_buscar_con_fallos(tmp_path, api, web):
     assert api.get("/api/buscar", params={"q": ""}).status_code == 422
     assert api.get("/api/buscar", params={"q": "  "}).status_code == 422
@@ -448,7 +435,7 @@ def test_buscar_con_fallos(tmp_path, api, web):
     web.down = True
     assert api.get("/api/buscar", params={"q": "akira"}).status_code == 503
     assert api.get(f"/api/buscar/{source_id('Akira')}/1.jpg").status_code == 503
-    off = TestClient(base_url="http://localhost", app=create_app(tmp_path / "off", demo=False))
+    off = TestClient(base_url="http://localhost", app=create_app(tmp_path / "off"))
     assert off.get("/api/buscar", params={"q": "akira"}).status_code == 409
     assert off.get(f"/api/buscar/{source_id('Akira')}/1.jpg").status_code == 409
 
@@ -471,4 +458,4 @@ def test_apuntar_con_la_portada_elegida(api, web):
     s = only(api)
     assert (s["id"], s["original"], s["cover_state"], sorted(s["covers"])) == (sid, "アキラ", "lista", ["1", "2"])
     assert not asked(web, "search")
-    assert api.post("/api/series", json={"title": "Otra", "cover": {"id": "../x"}}).status_code == 422
+    assert api.post("/api/apuntar", json={"items": [{"title": "Otra", "numbers": "1", "cover": {"id": "../x"}}]}).status_code == 422
