@@ -18,7 +18,8 @@ KILL, CALL, FRIEREN = "9788416604159", "9788419383587", "9788467940008"
     ("UNDEAD UNLUCK N.6", "UNDEAD UNLUCK", 6), ("Chainsaw Man, Vol. 4", "Chainsaw Man", 4), ("Hima-Ten! volumen 1", "Hima-Ten!", 1),
     ("ONE PIECE Nº 14", "ONE PIECE", 14), ("Kaiju nº 8 12", "Kaiju nº 8", 12), ("Nana", "Nana", None), ("Berserk (tomo 3)", "Berserk", 3),
     ("Kill la kill /", "Kill la kill", None), ("Mob Psycho 100", "Mob Psycho 100", None), ("7", "7", None), ("", "", None),
-    ("Akira 2019", "Akira 2019", None)])
+    ("Akira 2019", "Akira 2019", None), ("JoJo's Bizarre Adventure Parte 1", "JoJo's Bizarre Adventure Parte 1", None),
+    ("JoJo's Bizarre Adventure Parte 1: Phantom Blood 2", "JoJo's Bizarre Adventure Parte 1: Phantom Blood", 2)])
 def test_separa_titulo_y_tomo(text, title, number):
     assert split_title(text) == (title, number)
 
@@ -34,12 +35,17 @@ KILL_MARC = marc([("020", [("a", "978-84-16604-14-2"), ("q", "obra completa")]),
                   ("100", [("a", "Nakashima, Kazuki"), ("d", "1959-")]), ("245", [("a", "Kill la kill /"), ("c", "guion, Trigger")]), ("260", [("b", "Ivrea,")])])
 
 
-def books(library=None, bne=NOTHING):
+def shop(title, *people, isbn="978-84-16604-15-9"):
+    names = " / ".join(f'<a href="#" class="author" title="Vida y obra"> {name} </a>' for name in people)
+    return f'<h1>TodosTusLibros</h1><h1 class="title">{title}</h1> <h2 class="author"> {names} </h2><dd>{isbn}</dd>'.encode()
+
+
+def books(library=None, bne=NOTHING, shops=None):
     asked = []
 
     def get(url):
         asked.append(url)
-        reply = bne if "bne.es" in url else library
+        reply = bne if "bne.es" in url else shops if "todostuslibros" in url else library
         if isinstance(reply, Exception):
             raise reply
         return json.dumps(reply).encode() if isinstance(reply, dict) else reply
@@ -72,6 +78,39 @@ def test_si_falla_una_vale_la_otra_y_si_fallan_las_dos_se_dice():
         books(SourceError("x"), SourceError("x")).find(KILL)
     with pytest.raises(SourceError):  # no se puede decir «no existe» si una no ha contestado
         books(None, SourceError("x")).find(KILL)
+
+
+@pytest.mark.parametrize("title, people, found", [
+    ("El pecado original de Takopi 1 (Shônen)", ["Taizan 5"], ("El pecado original de Takopi", 1, "Taizan 5")),
+    ("KINDERGARTEN WARS 01. ED. PROMOCIONAL", ["YOU CHIBA"], ("Kindergarten Wars", 1, "You Chiba")),
+    ("HIMA-TEN! VOL. 01", ["GENKI ONO"], ("Hima-ten!", 1, "Genki Ono")),
+    ("Dragon Ball Super n&ordm; 24", ["Akira Toriyama", "TOYOTARO"], ("Dragon Ball Super", 24, "Akira Toriyama")),
+    ("Jojo&#039;s Bizarre Adventure Parte 1: Phantom Blood 1", [], ("Jojo's Bizarre Adventure Parte 1: Phantom Blood", 1, "")),
+    ("Solanin (integral)", ["Inio Asano"], ("Solanin", None, "Inio Asano"))])
+def test_las_librerias_saben_lo_que_no_esta_en_los_catalogos(title, people, found):
+    source = books(None, NOTHING, shop(title, *people))
+    book = source.find(KILL)
+    assert (book["title"], book["number"], book["author"]) == found
+    assert len(source.asked) == 3
+
+
+def test_a_las_librerias_solo_se_les_pregunta_si_hace_falta():
+    source = books({"title": "Kill la Kill 1"}, NOTHING, shop("Otra cosa 5"))
+    assert source.find(KILL)["title"] == "Kill la Kill" and len(source.asked) == 2
+    found = books({"title": "Kill la Kill", "publishers": ["Ivrea"]}, NOTHING, shop("Kill la Kill 1", "Ryo Akizuki")).find(KILL)
+    assert (found["number"], found["author"], found["publisher"]) == (1, "Ryo Akizuki", "Ivrea")  # nadie decía el tomo
+    assert books({"title": "Kill la Kill"}, NOTHING, SourceError("x")).find(KILL)["title"] == "Kill la Kill"
+    assert books(SourceError("x"), SourceError("x"), shop("Kill la Kill 1")).find(KILL)["number"] == 1
+    for reply in (SourceError("x"), b"<html>", b"\xff\xff", shop("Otro libro 3", isbn="978-84-19412-44-7")):  # ni idea de si existe
+        with pytest.raises(SourceError):
+            books(None, NOTHING, reply).find(KILL)
+
+
+def test_una_parte_no_es_un_tomo():
+    jojo = {"title": "Jojo's Bizarre Adventure Parte 1", "subtitle": "Phantom Blood 2"}
+    assert books(jojo).find(KILL)["title"] == "Jojo's Bizarre Adventure Parte 1: Phantom Blood"
+    assert books(jojo).find(KILL)["number"] == 2
+    assert books({"title": "Akira 1", "subtitle": "Tetsuo"}).find(KILL)["title"] == "Akira"
 
 
 @pytest.mark.parametrize("junk", [b"<html>", b"[]", b"{", b"\xff\xff", b'{"title": 5}', b'{"title": null, "publishers": 3}'])
@@ -199,4 +238,9 @@ def test_un_titulo_enorme_no_atasca():
     start = time.perf_counter()
     for junk in ("/ " * 400_000 + "x", "a, " * 300_000, "n. " * 300_000 + "1", "(" * 900_000):
         assert len(split_title(junk)[0]) <= 300
+    for junk in (shop("ed. " * 200_000 + "1"), shop("(" * 900_000), b'<h1 class="title">' * 40_000, b'<h2 class="author"><a ' * 40_000 + shop("Akira 1")):
+        try:
+            books(None, NOTHING, junk).find(KILL)
+        except SourceError:
+            pass
     assert time.perf_counter() - start < 1
