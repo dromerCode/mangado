@@ -349,13 +349,13 @@ def create_app(folder: Path, keep: int = KEEP, hosts=(), covers=None, books=None
         return {**row, "alt": json.loads(row["alt"])}
 
     @app.get("/api/series/{series_id}/portadas")
-    def cover_options(series_id: int):
+    def cover_options(series_id: int, q: Annotated[str, Query(max_length=200)] = ""):
         with data.open() as db:
             series = titled(db, series_id)
         if not art.source:
             fail("La búsqueda de portadas está apagada", 409)
         try:
-            return art.options(series)
+            return art.options(series, q.strip())
         except cv.SourceError:
             fail("MangaDex no contesta. Prueba en un rato", 503)
 

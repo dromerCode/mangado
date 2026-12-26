@@ -152,13 +152,60 @@ def _words(text: str) -> set[str]:
     return {w for w in re.split(r"[\W_]+", plain) if len(w) > 2 or not w.isascii()} - {""}
 
 
+def same_author(mine: str, theirs: str) -> bool:
+    """«Taizan 5» es «Taizan5», y «Genki Ono», «Ono Genki»."""
+    return bool(_words(mine) & _words(theirs)) or key(mine) in {key(name) for name in theirs.split(",")} - {""}
+
+
+EDITION = re.compile(r"\b(?:re-?edici[oó]n|reprint|(?:nueva )?edici[oó]n(?: (?:de lujo|coleccionista|integral|especial|deluxe|definitiva|original))?"
+                     r"|maximum|kanzenban|deluxe|integral|(?:master|ultimate|perfect) edition|[23] en 1)\b", re.I)
+VAGUE = {"parte", "part", "tomo", "volumen", "saga", "manga", "original", "serie"}
+
+
+def plain_title(title: str) -> str:
+    """Sin las palabras de la edición, que en Japón no son del nombre: «Berserk (Maximum)» → «Berserk»."""
+    text = re.sub(r"\(\s*\)", " ", EDITION.sub(" ", title))
+    return " ".join(text.split()).strip(" .,:;-") or title
+
+
+def _parted(name: str) -> tuple[str, str]:
+    """«JoJo: Part 7 - Steel Ball Run» → («JoJo Part 7», «Steel Ball Run»)."""
+    *head, tail = re.split(r"\s*[:：]\s*|\s+[-–—]\s+", name)
+    return " ".join(head), tail
+
+
+def _is_part(title: str, name: str) -> bool:
+    """¿Es `title` la parte de una serie larga que en `name` lleva delante el nombre de la serie?"""
+    (mine, part), (theirs, other) = _parted(title), _parted(name)
+    return bool(theirs and key(part)) and key(part) == key(other) and (not mine or bool(_words(mine) & _words(theirs)))
+
+
 def matching(options: list[Option], title: str, alt: list[str], author: str) -> list[Option]:
-    """Las que son tu serie sin duda: mismo nombre y mismo autor. Sin autor apuntado, solo si no hay dónde elegir."""
-    wanted = {key(name) for name in [title, *alt]} - {""}
-    named = [o for o in options if wanted & {key(name) for name in o.names}]
+    """Las que son tu serie sin duda: mismo nombre y mismo autor. Sin autor apuntado, solo si todas son de la misma persona."""
     if author:
-        return [o for o in named if _words(author) & _words(o.author)]
-    return named if len(named) == 1 else []
+        options = [o for o in options if same_author(author, o.author)]
+    wanted, plain = {key(name) for name in [title, *alt]} - {""}, key(plain_title(title))
+    for fits in (lambda name: key(name) in wanted, lambda name: _is_part(title, name), lambda name: key(name) == plain):
+        if named := [o for o in options if any(fits(name) for name in o.names)]:
+            return named if author or len({o.author for o in named}) == 1 else []
+    return []
+
+
+def clues(title: str) -> list[str]:
+    """Qué buscar si el título entero no da nada, que es lo normal con los traducidos: la parte, la última palabra y la primera."""
+    plain = plain_title(title)
+    words = [w.strip(".,:;!?¡¿()«»\"") for w in plain.split()]
+    words = [w for w in words if len(key(w)) > 3 and key(w) not in VAGUE]
+    part = [_parted(plain)[1]] if _parted(plain)[0] else []
+    return [c for c in dict.fromkeys([*([plain] if len(words) == 1 else []), *part, *words[-1:], *words[:1]]) if key(c) != key(title)][:3]
+
+
+def hinted(options: list[Option], clue: str, author: str) -> list[Option]:
+    """Las que llevan esa palabra y son de ese autor. Sin autor, solo si no sale ninguna otra."""
+    named = [o for o in options if any(key(clue) in key(name) for name in o.names)]
+    if author:
+        return [o for o in named if same_author(author, o.author)]
+    return named if len(options) == 1 else []
 
 
 def ranked(options: list[Option], text: str) -> list[Option]:
@@ -231,6 +278,10 @@ def nicknames(title: str, alt: list[str]) -> list[str]:
     return list(dict.fromkeys([*alt, *known]))
 
 
+def fresh(row: dict) -> bool:
+    return bool(row["checked_at"]) and datetime.now() - datetime.fromisoformat(row["checked_at"]) < STALE
+
+
 def query_of(series: dict) -> str:
     return hashlib.sha256(json.dumps([series["title"], nicknames(series["title"], series["alt"]), series["author"]]).encode()).hexdigest()[:16]
 
@@ -298,14 +349,13 @@ class Covers:
 
     def _series(self, series: dict) -> int:
         row, query = self._row(series["id"]), query_of(series)
-        if not row or (row["query"] != query and not row["manual"]):
+        if not row or (not row["manual"] and (row["query"] != query or (row["state"] == "dudosa" and not fresh(row)))):
             self._identify(series, query)
             row = self._row(series["id"])
         return self._download(series, row) if row["state"] == "lista" else 0
 
     def _identify(self, series: dict, query: str) -> None:
-        alt = nicknames(series["title"], series["alt"])
-        found = matching(self.source.search(series["title"], alt), series["title"], alt, series["author"])
+        found, _ = self._find(series)
         if len(found) > 1:  # ediciones a color y parecidos: la buena es la que tiene más tomos
             found = [max(found[:4], key=lambda option: len(self.source.volumes(option.id)))]
         with self.store.open() as db:
@@ -314,6 +364,21 @@ class Covers:
                 return
             self._point(db, series["id"], found[0].id if found else None, "lista" if found else "dudosa", query=query, manual=0,
                         original=found[0].original if found else "", origin=found[0].lang if found else "ja")
+            if not found:
+                db.execute("UPDATE cover_sources SET checked_at=? WHERE series_id=?", (st.now(), series["id"]))
+
+    def _find(self, series: dict) -> tuple[list[Option], list[Option]]:
+        """Las que son tu serie y todas las que han salido al buscarla."""
+        title, author, alt = series["title"], series["author"], nicknames(series["title"], series["alt"])
+        seen = self.source.search(title, alt)
+        found = matching(seen, title, alt, author)
+        for clue in clues(title):
+            if found:
+                break
+            more = ranked(self.source.look(clue), clue)
+            found = matching(more, title, alt, author) or hinted(more, clue, author)
+            seen = seen + more
+        return found, seen
 
     @staticmethod
     def _point(db, series_id, source_id, state, *, query, manual, original="", origin="ja") -> None:
@@ -327,11 +392,11 @@ class Covers:
         def due() -> set[int]:
             summary = core.summarize(series)
             return {*summary["owned"], *summary["wanted"]}
-        fresh = row["checked_at"] and datetime.now() - datetime.fromisoformat(row["checked_at"]) < STALE
-        absent = set(json.loads(row["absent"])) if fresh else set()
+        recent = fresh(row)
+        absent = set(json.loads(row["absent"])) if recent else set()
         with self.store.open() as db:
             have = {r[0] for r in db.execute("SELECT number FROM covers WHERE series_id=? AND own=0", (series["id"],))}
-        if fresh and row["last"] is not None and not due() - have - absent:
+        if recent and row["last"] is not None and not due() - have - absent:
             return 0
         volumes = self.source.volumes(row["source_id"])
         series["last"] = min(max(volumes, default=0), core.MAX_NUMBER)
@@ -417,10 +482,13 @@ class Covers:
             item["cover_state"] = source["state"] if source else None
 
     # --- elegir a mano ----------------------------------------------------------------------------------------------
-    def options(self, series: dict) -> list[dict]:
-        found = self.source.search(series["title"], nicknames(series["title"], series["alt"]))
-        names = {key(name) for name in [series["title"], *series["alt"]]}
-        found.sort(key=lambda option: not names & {key(name) for name in option.names})
+    def options(self, series: dict, text: str = "") -> list[dict]:
+        """Con `text` se busca eso y no el título."""
+        if text:
+            found = ranked(self.source.look(text), text)
+        else:
+            sure, seen = self._find(series)
+            found = list({option.id: option for option in [*sure, *seen]}.values())
         out = []
         for option in found[:6]:
             image = decode(self.source.image(option.id, option.cover, 256)) if option.cover and FILE.fullmatch(option.cover) else None
@@ -431,20 +499,26 @@ class Covers:
 
     def look(self, text: str) -> list[dict]:
         """Series que se parecen a lo que se está escribiendo, para apuntarlas. Las miniaturas van aparte: así salen antes los títulos."""
+        found, loose = ranked(self.source.look(text), text), False
+        for clue in clues(text):
+            if found:
+                break
+            found, loose = ranked(self.source.look(clue), clue), True  # se llama de otra forma: el título bueno es el que has escrito
         return [{"id": o.id, "title": friendly(o, text), "original": o.original, "author": o.author, "year": o.year, "lang": o.lang,
-                 "file": o.cover if o.cover and FILE.fullmatch(o.cover) else None} for o in ranked(self.source.look(text), text)[:8]]
+                 "file": o.cover if o.cover and FILE.fullmatch(o.cover) else None, "loose": loose} for o in found[:8]]
 
     def guess(self, title: str, author: str) -> dict | None:
         """La serie que se llama justo así, para enseñarla al escanear. Si hay varias, mejor la del mismo autor."""
-        def his(option: Option) -> bool:
-            return bool(author) and (bool(_words(author) & _words(option.author)) or key(author) == key(option.author))
-
-        named = [o for o in ranked(self.source.look(title), title) if key(title) in {key(name) for name in o.names}]
-        if not named and author:  # MangaDex la llama de otra forma: se busca por la última palabra y decide el autor
-            named = [o for o in ranked(self.source.look(word), word) if his(o)] if (word := title.split()[-1]) else []
+        found = ranked(self.source.look(title), title)
+        named = [o for o in found if key(title) in {key(name) for name in o.names}] or matching(found, title, [], author)
+        for clue in clues(title):  # MangaDex la llama de otra forma
+            if named:
+                break
+            found = ranked(self.source.look(clue), clue)
+            named = matching(found, title, [], author) or hinted(found, clue, author)
         if not named:
             return None
-        o = min(named, key=lambda option: (bool(author) and not his(option), title.lower() not in {name.lower() for name in option.names}))
+        o = min(named, key=lambda option: (bool(author) and not same_author(author, option.author), title.lower() not in {name.lower() for name in option.names}))
         return {"id": o.id, "title": next((n for n in o.names if key(n) == key(title)), o.title), "original": o.original, "author": o.author, "lang": o.lang,
                 "file": o.cover if o.cover and FILE.fullmatch(o.cover) else None}
 

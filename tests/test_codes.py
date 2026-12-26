@@ -223,6 +223,17 @@ def test_portada_por_autor_si_mangadex_la_llama_de_otra_forma(api, web):
     guess = api.app.state.covers.guess
     assert guess("El pecado original de Takopi", "Taizan 5")["id"].endswith("03")
     assert guess("El pecado original de Takopi", "") is None
+    web.library["x"].pop()
+    assert guess("El pecado original de Takopi", "")["id"].endswith("03")
+
+
+def test_portada_de_una_parte_o_de_una_edicion(api, web):
+    web.library["x"] = [option(5, "JoJo no Kimyou na Bouken: Part 7 - Steel Ball Run Color-ban", "Araki Hirohiko", "JoJo: Steel Ball Run"),
+                        option(6, "JoJo: Steel Ball Run", "Araki Hirohiko"), option(7, "JoJo Parte 8", "Araki Hirohiko"), option(8, "Berserk", "Miura")]
+    guess = api.app.state.covers.guess
+    assert guess("Steel Ball Run", "")["id"].endswith(("05", "06"))
+    assert guess("Reedición maximum berserk", "")["id"].endswith("08")
+    assert guess("Otra cosa Parte", "Hirohiko Araki") is None  # «parte» no dice nada
 
 
 @pytest.mark.parametrize("edition, other, result", [

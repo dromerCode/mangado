@@ -37,6 +37,46 @@ def test_sin_autor_solo_vale_un_resultado():
     assert matching([a, b], "Akira", [], "") == []
 
 
+def test_sin_autor_dos_ediciones_de_la_misma_persona_son_la_misma_serie():
+    a, b = option(1), option(2, names=["Akira (color)", "Akira"])
+    assert matching([a, b], "Akira", [], "") == [a, b]
+
+
+def test_el_autor_se_reconoce_aunque_se_escriba_distinto():
+    assert matching([option(author="Taizan5, Otra")], "Akira", [], "Taizan 5") and matching([option(author="Ono Genki")], "Akira", [], "Genki Ono")
+
+
+ROAD = "JoJo no Kimyou na Bouken: Part 7 - Steel Ball Run"
+
+
+def test_vale_el_nombre_de_la_parte():
+    road = option(title=ROAD, author="Araki Hirohiko")
+    assert matching([road], "Steel Ball Run", [], "") == [road]
+    assert matching([road], "JoJo's Bizarre Adventure Parte 7: Steel Ball Run", [], "Hirohiko Araki") == [road]
+    assert matching([road], "Otra carrera: Steel Ball Run", [], "") == []
+    assert matching([road], "JoJo no Kimyou na Bouken", [], "") == []  # al revés no: un derivado no es la serie
+    assert matching([option(1, "Steel Ball Run", "Otra"), road], "Steel Ball Run", [], "")[0].title == "Steel Ball Run"
+
+
+@pytest.mark.parametrize("title, plain", [
+    ("Reedición maximum berserk", "berserk"), ("Berserk (Maximum)", "Berserk"), ("Monster: Kanzenban", "Monster"), ("Akira", "Akira"),
+    ("Dragon Ball. Edición de lujo", "Dragon Ball"), ("Nana (2 en 1)", "Nana"), ("Maximum", "Maximum"), ("Master Keaton", "Master Keaton")])
+def test_la_edicion_no_es_parte_del_nombre(title, plain):
+    assert covers.plain_title(title) == plain
+
+
+def test_casa_quitando_la_edicion():
+    berserk, other = option(1, "Berserk", "Miura Kentarou"), option(2, "Berserk Gaiden", "Miura Kentarou")
+    assert matching([other, berserk], "Reedición maximum berserk", [], "") == [berserk]
+
+
+def test_pistas_para_buscar_un_titulo_traducido():
+    assert covers.clues("El pecado original de Takopi") == ["Takopi", "pecado"]
+    assert covers.clues("Reedición maximum berserk") == ["berserk"]
+    assert covers.clues("Komi-san no puede comunicarse") == ["comunicarse", "Komi-san"]
+    assert covers.clues("Akira") == [] and covers.clues("JoJo Parte 7") == ["JoJo"]
+
+
 def test_los_alias_del_catalogo_ayudan_a_encontrarla():
     assert covers.nicknames("Frieren", ["Mi alias"]) == ["Mi alias", "Sousou no Frieren", "Frieren: Beyond Journey's End"]
     assert covers.nicknames("frieren", ["Sousou no Frieren"]) == ["Sousou no Frieren", "Frieren: Beyond Journey's End"]
@@ -210,6 +250,46 @@ def test_con_otro_autor_no_pone_ninguna(api, web):
     web.calls.clear()
     pull(api)
     assert web.calls == []
+
+
+def shelf(web, *options):
+    web.library["x"] = list(options)
+    for o in options:
+        web.covers[o.id] = {1: {"ja": "1.jpg"}}
+
+
+def test_un_titulo_traducido_se_encuentra_por_la_palabra_que_lo_delata(api, web):
+    shelf(web, option(1, "Takopii no Genzai", "Taizan5"))
+    add(api, title="El pecado original de Takopi", author="")
+    assert pull(api) == 1 and only(api)["cover_state"] == "lista"
+
+
+def test_si_hay_dudas_no_se_elige_por_ti(api, web):
+    shelf(web, option(1, "Takopii no Genzai", "Taizan5"), option(2, "Takopi Club", "Otra"))
+    sid = add(api, title="El pecado original de Takopi", author="")
+    assert pull(api) == 0 and only(api)["cover_state"] == "dudosa"
+    assert {o["title"] for o in api.get(f"/api/series/{sid}/portadas").json()} == {"Takopii no Genzai", "Takopi Club"}  # pero se te enseñan
+
+
+def test_lo_que_no_se_encuentra_se_vuelve_a_buscar_a_la_semana(tmp_path, api, web):
+    import sqlite3
+    upto(web, 1, "Mushishi")
+    add(api, title="Mushishi", author="")
+    assert pull(api) == 0
+    web.library["Mushishi"] = [option(1, "Mushishi", "Yuki Urushibara")]
+    web.covers[UUID.format(1)] = {1: {"ja": "1.jpg"}}
+    web.calls.clear()
+    assert pull(api) == 0 and web.calls == []
+    with sqlite3.connect(tmp_path / "mangado.db") as db:  # las de antes de esta versión no tienen fecha
+        db.execute("UPDATE cover_sources SET checked_at=NULL")
+    assert pull(api) == 1
+
+
+def test_buscar_portadas_con_otras_palabras(api, web):
+    sid = add(api, title="Lo que sea", author="")
+    assert api.get(f"/api/series/{sid}/portadas").json() == []
+    assert [o["title"] for o in api.get(f"/api/series/{sid}/portadas", params={"q": " nana "}).json()] == ["Nana"]
+    assert api.get(f"/api/series/{sid}/portadas", params={"q": "x" * 201}).status_code == 422
 
 
 def test_entre_varias_validas_gana_la_que_tiene_mas_tomos(api, web):
@@ -468,9 +548,15 @@ def test_buscar_en_mangadex_salta_los_fanzines():
 def test_buscar_para_anadir(api, web):
     r = api.get("/api/buscar", params={"q": " Akira "})
     assert r.json() == [{"id": source_id("Akira"), "title": "Akira", "original": "アキラ", "author": "Katsuhiro Otomo", "year": 2000,
-                         "lang": "ja", "file": "1.jpg", "series_id": None}]
+                         "lang": "ja", "file": "1.jpg", "loose": False, "series_id": None}]
     assert web.calls == [("look", "Akira")]
     assert api.get("/api/buscar", params={"q": "zzz"}).json() == []
+
+
+def test_buscar_para_anadir_un_titulo_traducido(api, web):
+    shelf(web, option(1, "Takopii no Genzai", "Taizan5"))
+    [r] = api.get("/api/buscar", params={"q": "El pecado original de Takopi"}).json()
+    assert (r["title"], r["loose"]) == ("Takopii no Genzai", True)
 
 
 def test_buscar_dice_cual_tienes_ya(api, web):
