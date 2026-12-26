@@ -239,6 +239,7 @@ function setStage(name, id, at) {
 }
 
 const coversSign = (s) => JSON.stringify(s.series.map((x) => [x.id, x.covers, x.original, x.cover_state]));
+const known = (s) => String(s.series.map((x) => x.last)); // cuántos tomos van en Japón
 let waiting = 0;
 /** Mientras el servidor baja portadas, se van poniendo sin mover nada de sitio. */
 function watchCovers() {
@@ -247,7 +248,11 @@ function watchCovers() {
     try {
       if (!document.hidden && !readOnly()) {
         const before = coversSign(state), latest = await api("GET", "estado");
+        const more = known(latest) !== known(state), [name, id] = route();
         state = { ...state, series: latest.series, covers_busy: latest.covers_busy };
+        const here = name === "serie" && state.series.find((s) => s.id === Number(id));
+        if (here && $("missing")) $("missing").innerHTML = String(views.missing(here));
+        if (more && name === "quiero" && !$("sheet").open) await draw(); // al saber cuántos hay, faltan más
         if (coversSign(latest) !== before) {
           if (stage) setStage(...route());
           else if (!route()[0] && document.querySelector(".pile")) await draw();
@@ -341,6 +346,17 @@ async function put(s, numbers, to) {
   return done;
 }
 
+/** Busca series de las que sacar las portadas: por el título o por lo que se escriba. */
+async function findCovers(s, text = "") {
+  const sheet = document.getElementById("sheet");
+  sheets.covers(s, null, text);
+  const waiting = sheet.firstElementChild;
+  try {
+    const options = await api("GET", `series/${s.id}/portadas${text && `?q=${encodeURIComponent(text)}`}`);
+    if (sheet.open && waiting.isConnected) sheets.covers(s, options, text);
+  } catch (error) { if (waiting.isConnected) sheets.close(); toast(error.message); }
+}
+
 const actions = {
   skip: () => view.focus(),
   "backup-now": () => run(() => api("POST", "copias"), "Copia hecha"),
@@ -349,20 +365,12 @@ const actions = {
   edit: (el) => sheets.edit(seriesOf(el)),
   mark: (el) => (el.getAttribute("aria-pressed") === "true" ? sheets.close() : put(seriesOf(el), [Number(el.dataset.n)], el.dataset.state)),
   note: (el) => put(seriesOf(el), numbersIn(el.dataset.numbers), el.value),
-  unfollow: (el) => { const s = seriesOf(el), set = (follow) => api("PATCH", `series/${s.id}`, { follow }); return run(() => set(false), `Los huecos de ${s.title} ya no salen`, () => set(true)); },
+  unfollow: (el) => { const s = seriesOf(el), set = (follow) => api("PATCH", `series/${s.id}`, { follow }); return run(() => set(false), `Lo que falta de ${s.title} ya no sale`, () => set(true)); },
   tick: (el) => {
     if (stage?.key.startsWith("serie")) stage.go(Number(el.dataset.i));
     else location.hash = `#/serie/${el.dataset.series}/${el.dataset.n}`;
   },
-  covers: async (el) => {
-    const s = seriesOf(el), sheet = document.getElementById("sheet");
-    sheets.covers(s, null);
-    const waiting = sheet.firstElementChild;
-    try {
-      const options = await api("GET", `series/${s.id}/portadas`);
-      if (sheet.open && waiting.isConnected) sheets.covers(s, options);
-    } catch (error) { if (waiting.isConnected) sheets.close(); toast(error.message); }
-  },
+  covers: (el) => findCovers(seriesOf(el)),
   "cover-pick": (el) => {
     const { series, id, original, lang } = el.dataset;
     return run(() => api("PUT", `series/${series}/portadas`, id ? { id, original, lang } : { id: null }), id ? "Bajando las portadas" : "Sin portadas");
@@ -422,7 +430,8 @@ const submits = {
     const { chosen } = asked, item = { title: f.title, numbers: f.numbers, ...(chosen && { author: chosen.author.slice(0, 200), cover: { id: chosen.id, original: chosen.original.slice(0, 300), lang: chosen.lang } }) };
     return run(() => note(f.state, [item]).then((r) => { location.hash = f.state === "tengo" ? `#/serie/${r.series[0]}` : "#/quiero"; return r; }), `${f.title}, ${f.state === "tengo" ? "a la estantería" : "a Quiero"}`);
   },
-  edit: (f, form) => run(() => api("PATCH", `series/${form.dataset.series}`, { title: f.title, follow: f.follow === "on" }), "Guardado"),
+  covers: (f, form) => f.q.trim() && findCovers(seriesOf(form), f.q.trim()),
+  edit: (f, form) => run(() => api("PATCH", `series/${form.dataset.series}`, { title: f.title, follow: f.follow === "on", published: Number(f.published) || 0 }), "Guardado"),
 };
 
 const changes = {

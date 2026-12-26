@@ -413,7 +413,7 @@ class Covers:
         for n in sorted(wanted - have, key=lambda n: (n not in owned, n)):
             if self._stopping:
                 return added
-            file = volumes.get(n, {}).get(lang)
+            file = volumes.get(n, {}).get(lang) or volumes.get(n, {}).get(row["origin_lang"])  # los tuyos están todos en `lang`; los demás, como los haya
             image = decode(self.source.image(row["source_id"], file)) if file and FILE.fullmatch(file) else None
             if not image:
                 absent.add(n)

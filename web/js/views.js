@@ -52,14 +52,22 @@ export function home(state, narrow) {
     ${narrow ? pile(state) : html`<div id="stage" class="stage" role="group" aria-label="Estantería. Usa las flechas para cambiar de serie"></div><div id="caption"></div>`}`;
 }
 
+/** Qué falta, de dónde sale cuántos hay y si no se han encontrado sus portadas. */
+export function missing(s) {
+  const { owned, wanted, gaps } = s.summary, guessed = !s.published && s.last > Math.max(0, ...owned) && gaps.includes(s.last);
+  return html`${volumeBooks(s).length > 0 && html`<div class="obi${wanted.length ? "" : " settled"}">${wanted.length ? `Quieres ${ranges(wanted)}` : "No te falta ninguno"}</div>`}
+    ${s.cover_state === "dudosa" && html`<p class="soft">No encuentro sus portadas. <button type="button" class="link" data-do="covers" data-series="${s.id}">Elegirlas</button></p>`}
+    ${guessed && html`<p class="soft">En Japón van ${s.last}. <button type="button" class="link" data-do="edit" data-series="${s.id}">Aquí hay otros</button></p>`}`;
+}
+
 export function series(state, id) {
   const s = state.series.find((x) => x.id === Number(id));
   if (!s) return html`${top("")}<h1>Esa serie no está</h1><p class="lead"><a href="#/">Volver a la estantería</a></p>`;
-  const { wanted } = s.summary, any = volumeBooks(s).length > 0;
+  const any = volumeBooks(s).length > 0;
   return html`<header class="top">${back}<button class="link" data-do="edit" data-series="${s.id}">Editar</button></header>
-    ${any ? html`<div id="stage" class="stage" role="group" aria-label="Tomos de ${s.title}. Usa las flechas para cambiar de tomo"></div><div id="caption"></div>
-      <div class="obi${wanted.length ? "" : " settled"}">${wanted.length ? `Quieres ${ranges(wanted)}` : "No te falta ninguno"}</div>`
+    ${any ? html`<div id="stage" class="stage" role="group" aria-label="Tomos de ${s.title}. Usa las flechas para cambiar de tomo"></div><div id="caption"></div>`
       : html`<h1>${s.title}</h1>${by(s)}<p class="empty">No tienes ni quieres ningún tomo.</p>`}
+    <div id="missing">${missing(s)}</div>
     <form class="more" data-submit="more" data-series="${s.id}">
       ${field("Añadir tomos", html`<input name="numbers" placeholder="1-12, 14" autocomplete="off" maxlength="400" required>`)}<div class="row">${both(true)}</div></form>`;
 }

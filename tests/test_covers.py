@@ -403,6 +403,18 @@ def test_mangadex_dice_cuantos_tomos_hay_y_se_quieren_los_que_faltan(api, web):
     assert (only(api)["last"], only(api)["summary"]["wanted"]) == (None, [3])
 
 
+def test_los_que_no_tienes_salen_en_japones_si_no_hay_portada_espanola(api, web):
+    web.covers[source_id("Akira")] = {1: {"ja": "1.jpg", "es": "1es.jpg"}, 2: {"ja": "2.jpg"}, 3: {"ja": "3.jpg", "es": "3es.jpg"}}
+    sid = add(api, numbers="1")
+    assert pull(api) == 3
+    assert [c[2] for c in asked(web, "image")] == ["1es.jpg", "2.jpg", "3es.jpg"]
+    web.calls.clear()
+    api.patch(f"/api/series/{sid}/tomos/2", json={"state": "tengo"})  # ya no están todos en español: los tuyos no se mezclan
+    pull(api)
+    api.patch(f"/api/series/{sid}/tomos/3", json={"state": "nada"})
+    assert pull(api) == 0
+
+
 def test_a_la_semana_se_mira_si_hay_tomos_nuevos(tmp_path, api, web):
     import sqlite3
     web.covers[source_id("Akira")] = {1: {"ja": "1.jpg"}}

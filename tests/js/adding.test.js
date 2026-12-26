@@ -76,6 +76,10 @@ test("el formulario llega relleno con lo elegido", () => {
   assert.match(page, /value="tengo"[^]*value="quiero"/);
 });
 
+test("si MangaDex la llama de otra forma, el título es el que has escrito", () => {
+  assert.match(text(adding.form(found({ loose: true }), "El pecado de Luna", [])), /name="title"[^>]*value="El pecado de Luna"/);
+});
+
 test("a mano se conserva lo escrito y no hay portada", () => {
   const page = text(adding.form(null, "Luna", []));
   assert.match(page, /name="title"[^>]*value="Luna"/);

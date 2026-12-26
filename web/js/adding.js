@@ -65,7 +65,7 @@ export function form(chosen, title, numbers) {
   return html`<div class="chosen">${chosen && cover(chosen)}<div><h2 tabindex="-1">${chosen ? chosen.title : "Serie nueva"}</h2>
       ${chosen && html`<p class="soft">${chosen.original && chosen.original !== chosen.title && html`<b lang="${chosen.lang}">${chosen.original}</b><br>`}${about(chosen)}</p>`}
       <button type="button" class="link" data-do="found-back">${chosen ? "No es esta" : "Volver a buscar"}</button></div></div>
-    <form data-submit="series">${field("Título", html`<input name="title" required maxlength="200" autocomplete="off" value="${chosen ? chosen.title.slice(0, 200) : title}">`)}
+    <form data-submit="series">${field("Título", html`<input name="title" required maxlength="200" autocomplete="off" value="${chosen && !chosen.loose ? chosen.title.slice(0, 200) : title}">`)}
       <fieldset><legend>¿Qué tomos?</legend><p class="soft">Toca el último y se marcan todos hasta ahí. Luego toca los que no.</p>
         <div class="vols" id="vols">${grid(text)}</div>
         <input name="numbers" aria-label="Tomos, escritos" autocomplete="off" maxlength="400" required placeholder="O escríbelos: 1-12, 14" value="${text}"></fieldset>

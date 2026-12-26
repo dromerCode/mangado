@@ -1,5 +1,5 @@
 // Se guardan la interfaz, los datos de consulta y las portadas vistas. Nada de exportaciones.
-const CACHE = "mangado-11";
+const CACHE = "mangado-12";
 const COVERS = "mangado-portadas", MOST = 1500; // las portadas no cambian nunca: sobreviven a las actualizaciones
 const shell = [
   "/", "/app.css", "/books.css", "/cat.css", "/manifest.webmanifest",

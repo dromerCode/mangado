@@ -50,6 +50,16 @@ test("la serie dice qué quieres y aguanta estar vacía", () => {
   assert.match(text(views.series(state(), "8")), /Esa serie no está/);
 });
 
+test("la serie dice de dónde salen los que faltan y si no tiene portadas", () => {
+  const page = over => text(views.missing(serie(over))), tail = { summary: { owned: [1], wanted: [2, 3], gaps: [2, 3] }, last: 3 };
+  assert.match(page(tail), /Quieres 2-3[^]*En Japón van 3\.[^]*data-do="edit"/);
+  assert.doesNotMatch(page({ ...tail, published: 3 }), /Japón/, "lo has dicho tú");
+  assert.doesNotMatch(page({ last: 3 }), /Japón/, "ya los tienes todos");
+  assert.doesNotMatch(page({ ...tail, summary: { owned: [1], wanted: [], gaps: [] } }), /Japón/, "no la completas");
+  assert.match(page({ cover_state: "dudosa" }), /No encuentro sus portadas[^]*data-do="covers"/);
+  assert.doesNotMatch(page({ cover_state: "lista" }), /portadas/);
+});
+
 test("Quiero es una sola lista, con huecos y pedidos", () => {
   const page = text(views.want(state(serie(), none(), none({ id: 9, summary: { owned: [], wanted: [1], gaps: [] } }))));
   assert.match(page, /3 tomos de 2 series/);
