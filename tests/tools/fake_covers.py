@@ -17,6 +17,7 @@ DEMO = [("Frieren", "Kanehito Yamada y Tsukasa Abe", "1-8, 10", "12"), ("Chainsa
         ("Witch Hat Atelier", "Kamome Shirahama", "1-12", ""), ("Akira", "Katsuhiro Otomo", "1-6", ""), ("Yotsuba", "Kiyohiko Azuma", "1-9, 13", ""),
         ("Vinland Saga", "Makoto Yukimura", "1-19", "20-22"), ("Dandadan", "Yukinobu Tatsu", "1-7, 9", ""), ("Nana", "Ai Yazawa", "1-21", ""),
         ("Slam Dunk", "Takehiko Inoue", "", "1"), ("Mushishi", "Yuki Urushibara", "1-4", "")]
+LAST = [12, 17, 12, 6, 13, 22, 9, 21, 20, 4]  # cuántos hay de cada una
 
 
 def fill(url: str) -> None:
@@ -51,7 +52,7 @@ class FakeSource:
         self.down = False
         self.library = {title: [Option(source_id(title), title, ORIGINAL.get(title, ""), author, 2000, "ja", "1.jpg", [title])]
                         for title, author, *_ in DEMO if title != "Mushishi"}  # una sin portadas, para ver el lomo dibujado
-        self.covers = {source_id(d[0]): {n: {"ja": f"{n}.jpg"} for n in range(1, 31)} for d in DEMO}
+        self.covers = {source_id(d[0]): {n: {"ja": f"{n}.jpg"} for n in range(1, last + 1)} for d, last in zip(DEMO, LAST)}
         self.broken: set[str] = set()
 
     def _call(self, *what):

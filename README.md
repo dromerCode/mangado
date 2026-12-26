@@ -9,8 +9,9 @@ Una respuesta rápida a dos preguntas: qué manga tengo y qué manga quiero.
 - **Tengo**: la estantería, con las portadas. En el PC, en 3D.
 - **＋**: escanea códigos de barras o escribe «Frieren 5» o «Frieren 1-12». Dice al momento si lo tienes y, si no, lo apuntas
   en Tengo o en Quiero. Vale igual en casa y en la tienda.
-- **Quiero**: lo que has pedido y los huecos. Si tienes el 1, el 2 y el 4, el 3 sale solo. Con «No la completo», los huecos de esa
-  serie dejan de salir.
+- **Quiero**: lo que has pedido y lo que te falta de las series que has empezado, también los tomos de después. Cuántos hay lo dice
+  MangaDex y son los de Japón: si tu edición tiene otros, está **Editar → ¿Cuántos tomos hay?**. En las que juntan varios en uno
+  (Maximum, Kanzenban…) solo salen los huecos hasta que lo escribas. Con «No la completo», lo que falta de esa serie deja de salir.
 - **Ajustes**: luz, descargar o recuperar la lista y copia.
 
 Sin cuentas y sin contraseña: no la saques de tu red. [Instalarla en el móvil](docs/pwa.md) · [Desplegar en ZimaOS](DESPLEGAR.md)
@@ -35,9 +36,9 @@ Hace falta [uv](https://docs.astral.sh/uv/). Los ajustes van en `mangado.env` (c
 ## Qué sale a Internet
 
 - La imagen de la cámara se lee en el navegador. Solo sale el ISBN, a [Open Library](https://openlibrary.org) y a la
-  [Biblioteca Nacional](https://catalogo.bne.es). El tomo que no conozcan lo escribes una vez y se queda con su código.
-- Las portadas vienen de [MangaDex](https://mangadex.org), que recibe títulos, nunca qué tomos tienes. Si se equivoca, está
-  **Editar → Elegir portadas**; en cada tomo puedes poner tu foto.
+  [Biblioteca Nacional](https://catalogo.bne.es) y, solo si no lo saben, a [TodosTusLibros](https://www.todostuslibros.com). El tomo que no conozcan lo escribes una vez y se queda con su código.
+- Las portadas vienen de [MangaDex](https://mangadex.org), que recibe títulos, nunca qué tomos tienes. Si se equivoca o no
+  la encuentra, está **Editar → Elegir portadas**, donde se puede buscar por otro nombre; en cada tomo puedes poner tu foto.
 
 ## Copias
 

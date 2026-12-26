@@ -271,6 +271,23 @@ assert.equal(await find("Zeta"), undefined);
 await page.locator("#toast button").tap();
 await page.getByRole("link", { name: /^Zeta/ }).waitFor();
 
+step("los que faltan después, cuántos hay y buscar portadas con otras palabras");
+await go(`serie/${(await find("Slam Dunk")).id}`);
+await page.fill(".more [name=numbers]", "1");
+await page.locator(".more").getByRole("button", { name: "Los tengo" }).tap();
+await page.waitForFunction(() => /Quieres 2-20[^]*En Japón van 20/.test(document.querySelector("#missing").innerText));
+await page.getByRole("button", { name: "Aquí hay otros" }).tap();
+await page.getByLabel(/Cuántos tomos hay/).fill("5");
+await page.getByRole("button", { name: "Guardar" }).tap();
+await page.waitForFunction(() => /Quieres 2-5$/.test(document.querySelector("#missing").innerText.trim()));
+await go(`serie/${(await find("Mushishi")).id}`);
+await page.getByRole("button", { name: "Elegirlas" }).tap();
+await page.getByText(/No sale nada/).waitFor();
+await page.getByLabel("Buscar por otro nombre").fill("nana");
+await page.getByRole("button", { name: "Buscar", exact: true }).tap();
+await page.locator("[data-do=cover-pick]", { hasText: "Nana" }).tap();
+await page.waitForFunction(() => !/No encuentro/.test(document.querySelector("#missing").innerText));
+
 step("instalación simulada, manifest de Chromium e interfaz precargada");
 const cdp = await phone.newCDPSession(page);
 const manifest = await cdp.send("Page.getAppManifest");
