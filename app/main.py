@@ -47,6 +47,7 @@ class CoverSourceIn(Body):
 class SeriesPatch(Body):
     title: str | None = Field(None, min_length=1, max_length=200)
     author: str | None = Field(None, max_length=200)
+    published: int | None = Field(None, ge=0, le=core.MAX_NUMBER)  # 0: ya no lo digo yo
     follow: bool | None = None
 
 
@@ -226,7 +227,7 @@ def create_app(folder: Path, keep: int = KEEP, hosts=(), covers=None, books=None
                 if other and other["id"] != series_id:
                     fail(f"Ya tienes otra serie llamada «{other['title']}»", 409)
             for key, value in fields.items():  # las claves salen del modelo, no de la petición
-                db.execute(f"UPDATE series SET {key}=? WHERE id=?", (value, series_id))
+                db.execute(f"UPDATE series SET {key}=? WHERE id=?", (None if key == "published" and not value else value, series_id))
         return {"ok": True}
 
     @app.delete("/api/series/{series_id}")

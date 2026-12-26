@@ -7,8 +7,8 @@ def tomo(number, state=""):
     return {"number": number, "owned": state == "tengo", "wanted": state == "quiero", "dismissed": state == "nada"}
 
 
-def summary(*volumes, follow=True):
-    return core.summarize({"follow": follow, "volumes": list(volumes)})
+def summary(*volumes, follow=True, **extra):
+    return core.summarize({"title": "Akira", "follow": follow, "volumes": list(volumes), **extra})
 
 
 @pytest.mark.parametrize("text, numbers", [
@@ -24,7 +24,7 @@ def test_parse_numbers_rechaza(text):
         core.parse_numbers(text)
 
 
-def test_los_huecos_se_quieren_solos_y_la_cola_no():
+def test_los_huecos_se_quieren_solos_y_sin_saber_cuantos_hay_la_cola_no():
     s = summary(tomo(1, "tengo"), tomo(3, "tengo"), tomo(4))
     assert s == {"owned": [1, 3], "wanted": [2], "gaps": [2]}
 
@@ -41,6 +41,28 @@ def test_lo_quitado_no_es_un_hueco():
 def test_sin_completar_solo_cuenta_lo_marcado():
     s = summary(tomo(3, "tengo"), tomo(5, "quiero"), follow=False)
     assert (s["wanted"], s["gaps"]) == ([5], [])
+
+
+def test_sabiendo_cuantos_hay_tambien_se_quieren_los_de_despues():
+    volumes = tomo(1, "tengo"), tomo(3, "tengo"), tomo(5, "nada")
+    assert summary(*volumes, last=6)["wanted"] == [2, 4, 6]
+    assert summary(*volumes, last=2)["wanted"] == [2]  # tienes más de los que dicen que hay
+    assert summary(*volumes, last=6, follow=False)["wanted"] == []
+    assert summary(tomo(2, "quiero"), last=6)["wanted"] == [2]  # sin tener ninguno, solo lo que has pedido
+
+
+def test_manda_cuantos_dices_tu():
+    assert summary(tomo(1, "tengo"), last=6, published=3)["wanted"] == [2, 3]
+    assert summary(tomo(1, "tengo"), published=2)["wanted"] == [2]
+
+
+@pytest.mark.parametrize("title, other", [
+    ("Berserk (Maximum)", True), ("Reedición maximum berserk", True), ("Dragon Ball Ultimate Edition", True), ("Monster Kanzenban", True),
+    ("Berserk", False), ("Master Keaton", False), ("Ultimate Muscle", False), ("Dragon Ball (nueva edición)", False)])
+def test_las_ediciones_con_varios_tomos_en_uno_no_cuentan_como_las_japonesas(title, other):
+    assert core.regrouped(title) is other
+    assert summary(tomo(1, "tengo"), title=title, last=3)["wanted"] == ([] if other else [2, 3])
+    assert summary(tomo(1, "tengo"), title=title, last=9, published=3)["wanted"] == [2, 3]
 
 
 def test_serie_vacia_y_tomo_cero():

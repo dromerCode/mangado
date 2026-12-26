@@ -324,23 +324,27 @@ class Covers:
                    "VALUES (?,?,?,?,?,?,?)", (series_id, source_id, original, origin, state, manual, query))
 
     def _download(self, series: dict, row: dict) -> int:
-        summary = core.summarize(series)
-        wanted = {*summary["owned"], *summary["wanted"]}
+        def due() -> set[int]:
+            summary = core.summarize(series)
+            return {*summary["owned"], *summary["wanted"]}
         fresh = row["checked_at"] and datetime.now() - datetime.fromisoformat(row["checked_at"]) < STALE
         absent = set(json.loads(row["absent"])) if fresh else set()
         with self.store.open() as db:
             have = {r[0] for r in db.execute("SELECT number FROM covers WHERE series_id=? AND own=0", (series["id"],))}
-        if not wanted - have - absent:
+        if fresh and row["last"] is not None and not due() - have - absent:
             return 0
         volumes = self.source.volumes(row["source_id"])
-        lang = language(volumes, summary["owned"], row["origin_lang"])
+        series["last"] = min(max(volumes, default=0), core.MAX_NUMBER)
+        with self.store.open() as db:
+            db.execute("UPDATE cover_sources SET last=? WHERE series_id=? AND source_id=?", (series["last"], series["id"], row["source_id"]))
+        wanted, owned = due(), {v["number"] for v in series["volumes"] if v["owned"]}  # al saber cuántos hay puede haber más que querer
+        lang = language(volumes, sorted(owned), row["origin_lang"])
         if lang != row["lang"]:
             have = set()
             with self.store.open() as db:
                 db.execute("DELETE FROM covers WHERE series_id=? AND own=0", (series["id"],))
                 db.execute("UPDATE cover_sources SET lang=? WHERE series_id=? AND source_id=?", (lang, series["id"], row["source_id"]))
-        added, owned = 0, set(summary["owned"])
-        absent = set()
+        added, absent = 0, set()
         for n in sorted(wanted - have, key=lambda n: (n not in owned, n)):
             if self._stopping:
                 return added

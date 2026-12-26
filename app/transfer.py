@@ -42,6 +42,7 @@ class Series(Item):
     title: str = Field(min_length=1, max_length=200)
     alt: list[str] = Field([], max_length=50)
     author: str = Field("", max_length=200)
+    published: int | None = Field(None, ge=1, le=core.MAX_NUMBER)
     follow: bool = True
     created_at: datetime | None = None
     volumes: list[Volume] = Field([], max_length=core.MAX_NUMBER + 1)
@@ -54,7 +55,8 @@ class Backup(Item):
 
 
 def dump(db) -> dict:
-    return {"app": "mangado", "version": VERSION, "exported_at": st.now(), "series": st.collection(db)}
+    series = [{k: v for k, v in s.items() if k != "last"} for s in st.collection(db)]  # eso lo dice MangaDex, no es tuyo
+    return {"app": "mangado", "version": VERSION, "exported_at": st.now(), "series": series}
 
 
 def read(payload) -> Backup:
@@ -96,7 +98,7 @@ def load(db, backup: Backup) -> dict:
     # Libera solo los ISBN reutilizados, conservando el resto para deshacer borrados.
     db.executemany("UPDATE volumes SET isbn=NULL WHERE isbn=?", ((v.isbn,) for s in backup.series for v in s.volumes if v.isbn))
     for s in sorted(backup.series, key=lambda s: s.id):
-        sid = st.add_series(db, s.title, author=s.author, alt=s.alt, follow=s.follow, created_at=s.created_at and s.created_at.isoformat(timespec="seconds"))
+        sid = st.add_series(db, s.title, author=s.author, alt=s.alt, published=s.published, follow=s.follow, created_at=s.created_at and s.created_at.isoformat(timespec="seconds"))
         db.executemany("INSERT INTO volumes (series_id, number, owned, wanted, dismissed, isbn) VALUES (?,?,?,?,?,?)",
                        [(sid, v.number, int(v.owned), int(v.wanted), int(v.dismissed), v.isbn) for v in s.volumes])
     return {"series": len(backup.series), "volumes": sum(v.owned for s in backup.series for v in s.volumes)}

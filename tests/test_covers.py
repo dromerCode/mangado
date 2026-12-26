@@ -142,6 +142,11 @@ def add(api, title="Akira", author="Katsuhiro Otomo", numbers="1", state="tengo"
     return r.json()["series"][0]
 
 
+def upto(web, last, title="Akira"):
+    """En Japón van estos tomos, y de todos hay portada."""
+    web.covers[source_id(title)] = {n: {"ja": f"{n}.jpg"} for n in range(1, last + 1)}
+
+
 def pull(api):
     return api.app.state.covers.round()
 
@@ -155,6 +160,7 @@ def asked(web, what):
 
 
 def test_baja_los_que_tienes_y_los_que_quieres(api, web):
+    upto(web, 4)
     sid = add(api, numbers="1, 3")
     api.patch(f"/api/series/{sid}/tomos/4", json={"state": "quiero"})
     assert pull(api) == 4
@@ -170,10 +176,12 @@ def test_baja_los_que_tienes_y_los_que_quieres(api, web):
 
 
 def test_no_vuelve_a_pedir_y_luego_solo_lo_nuevo(api, web):
+    upto(web, 2)
     sid = add(api, numbers="1-2")
     pull(api)
     web.calls.clear()
     assert pull(api) == 0 and web.calls == []
+    upto(web, 3)
     api.patch(f"/api/series/{sid}/tomos/3", json={"state": "tengo"})
     assert pull(api) == 1
     assert [c[2] for c in asked(web, "image")] == ["3.jpg"] and not asked(web, "search")
@@ -286,6 +294,7 @@ def test_foto_propia_rara(api):
 
 
 def test_red_caida_no_estropea_nada_y_se_reintenta(api, web):
+    upto(web, 1)
     web.down = True
     add(api, numbers="1")
     assert pull(api) == 0
@@ -295,13 +304,54 @@ def test_red_caida_no_estropea_nada_y_se_reintenta(api, web):
 
 
 def test_una_imagen_rota_se_salta(api, web):
+    upto(web, 2)
     web.broken = {"1.jpg"}
     add(api, numbers="1-2")
     assert pull(api) == 1
     assert sorted(only(api)["covers"]) == ["2"]
 
 
+def test_mangadex_dice_cuantos_tomos_hay_y_se_quieren_los_que_faltan(api, web):
+    upto(web, 6)
+    sid = add(api, numbers="1-2, 4")
+    assert only(api)["last"] is None
+    assert pull(api) == 6  # y se bajan sus portadas en la misma vuelta
+    assert (only(api)["last"], only(api)["summary"]["wanted"]) == (6, [3, 5, 6])
+    web.calls.clear()
+    assert pull(api) == 0 and web.calls == []
+    api.put(f"/api/series/{sid}/portadas", json={"id": None})
+    assert (only(api)["last"], only(api)["summary"]["wanted"]) == (None, [3])
+
+
+def test_a_la_semana_se_mira_si_hay_tomos_nuevos(tmp_path, api, web):
+    import sqlite3
+    web.covers[source_id("Akira")] = {1: {"ja": "1.jpg"}}
+    add(api, numbers="1")
+    pull(api)
+    web.covers[source_id("Akira")][2] = {"ja": "2.jpg"}
+    assert pull(api) == 0 and only(api)["last"] == 1
+    with sqlite3.connect(tmp_path / "mangado.db") as db:
+        db.execute("UPDATE cover_sources SET checked_at='2020-01-01T00:00:00'")
+    assert pull(api) == 1 and only(api)["summary"]["wanted"] == [2]
+
+
+def test_una_base_sin_ese_dato_lo_pide_una_vez(tmp_path, api, web):
+    import sqlite3
+    upto(web, 2)
+    add(api, numbers="1-2")
+    pull(api)
+    with sqlite3.connect(tmp_path / "mangado.db") as db:
+        db.execute("ALTER TABLE cover_sources DROP COLUMN last")
+        db.execute("ALTER TABLE series DROP COLUMN published")
+    web.covers[source_id("Akira")][3] = {"ja": "3.jpg"}
+    api = TestClient(base_url="http://localhost", app=create_app(tmp_path, covers=web))
+    assert pull(api) == 1 and only(api)["last"] == 3
+    web.calls.clear()
+    assert pull(api) == 0 and web.calls == []
+
+
 def test_no_entran_en_el_json(api, web):
+    upto(web, 1)
     add(api)
     assert pull(api) == 1
     assert "covers" not in api.get("/api/exportar").json()["series"][0]
@@ -318,6 +368,7 @@ def test_apagado_no_pide_nada(tmp_path):
 
 
 def test_un_archivo_perdido_se_vuelve_a_bajar(tmp_path, api, web):
+    upto(web, 1)
     add(api, numbers="1")
     pull(api)
     for path in (tmp_path / "portadas").glob("*.webp"):
@@ -332,6 +383,7 @@ def test_portada_inexistente_o_con_truco(api):
 
 
 def test_una_base_antigua_se_abre_y_las_busca(tmp_path, web):
+    upto(web, 1)
     import sqlite3
     first = TestClient(base_url="http://localhost", app=create_app(tmp_path))
     add(first, numbers="1")
@@ -360,6 +412,8 @@ def test_carpetas_privadas(tmp_path, api):
 
 
 def test_cambiar_de_portadas_a_media_descarga_no_mezcla(api, web):
+    upto(web, 3)
+    upto(web, 3, "Nana")
     sid = add(api, numbers="1-3")
     real = web.image
 
@@ -453,6 +507,7 @@ def test_miniatura_de_la_busqueda(api, web):
 
 
 def test_apuntar_con_la_portada_elegida(api, web):
+    upto(web, 2)
     sid = add(api, title="Mi Akira", author="Quien sea", numbers="1-2", cover={"id": source_id("Akira"), "original": "アキラ", "lang": "ja"})
     assert pull(api) == 2
     s = only(api)

@@ -20,6 +20,7 @@ def test_round_trip(tmp_path):
         note(api, "Akira", "8", "quiero")
         api.patch("/api/series/1/tomos/2", json={"state": "nada"})
         note(api, "Nana", "1, 3")
+        api.patch("/api/series/1", json={"published": 5})
         api.patch("/api/series/2", json={"follow": False})
         original = api.get("/api/exportar").json()
         assert original["series"][0]["volumes"][0]["isbn"] == "9780306406157"
@@ -30,7 +31,7 @@ def test_round_trip(tmp_path):
         assert api.post("/api/importar", json=original).json() == {"series": 2, "volumes": 4}
         assert list((folder / "copias").glob("*antes-de-importar.db"))
         assert api.post("/api/importar", json=original).status_code == 409
-        assert [s["summary"]["wanted"] for s in api.get("/api/estado").json()["series"]] == [[3, 8], []]
+        assert [s["summary"]["wanted"] for s in api.get("/api/estado").json()["series"]] == [[3, 5, 8], []]
     with client(folder) as api:
         assert api.get("/api/exportar").json()["series"] == original["series"]
 

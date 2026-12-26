@@ -37,11 +37,25 @@ def valid_isbn(code: str) -> bool:
     return sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(digits)) % 10 == 0
 
 
+REGROUPED = re.compile(r"\b(maximum|kanzenban|deluxe|integral|(master|ultimate|perfect) edition|[23] en 1)\b", re.I)
+
+
+def regrouped(title: str) -> bool:
+    """Ediciones que juntan varios tomos en uno: sus números no son los japoneses."""
+    return bool(REGROUPED.search(title))
+
+
+def total(series: dict) -> int:
+    """Cuántos tomos hay: lo que hayas dicho tú o, si no, los que van en Japón. 0 si no se sabe."""
+    return series.get("published") or (not regrouped(series["title"]) and series.get("last")) or 0
+
+
 def summarize(series: dict) -> dict:
-    """Qué tienes y qué quieres. Un hueco (tienes el 4 y no el 3) se quiere solo, salvo que lo hayas quitado o no completes la serie."""
+    """Qué tienes y qué quieres. Lo que falta de una serie que ya has empezado se quiere solo, salvo que lo hayas quitado o no la completes."""
     volumes = series["volumes"]
     owned = sorted(v["number"] for v in volumes if v["owned"])
     have, dropped = set(owned), {v["number"] for v in volumes if v["dismissed"]}
-    gaps = [n for n in range(1, max(owned, default=0)) if n not in have and n not in dropped] if series["follow"] else []
+    end = max(*owned, total(series)) if owned else 0
+    gaps = [n for n in range(1, end + 1) if n not in have and n not in dropped] if series["follow"] else []
     marked = {v["number"] for v in volumes if v["wanted"] and not v["owned"]}
     return {"owned": owned, "wanted": sorted(marked.union(gaps)), "gaps": gaps}

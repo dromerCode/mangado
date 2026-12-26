@@ -12,7 +12,7 @@ from .storage_paths import database, directory, private_file
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS series (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '[]', author TEXT NOT NULL DEFAULT '',
-  follow INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, deleted_at TEXT
+  published INTEGER, follow INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, deleted_at TEXT
 );
 CREATE TABLE IF NOT EXISTS volumes (
   series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE, number INTEGER NOT NULL,
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS volumes (
 CREATE TABLE IF NOT EXISTS cover_sources (
   series_id INTEGER PRIMARY KEY REFERENCES series(id) ON DELETE CASCADE, source_id TEXT, original TEXT NOT NULL DEFAULT '',
   origin_lang TEXT NOT NULL DEFAULT 'ja', lang TEXT, state TEXT NOT NULL CHECK (state IN ('lista','dudosa','ninguna')),
-  manual INTEGER NOT NULL DEFAULT 0, query TEXT NOT NULL DEFAULT '', absent TEXT NOT NULL DEFAULT '[]', checked_at TEXT
+  manual INTEGER NOT NULL DEFAULT 0, query TEXT NOT NULL DEFAULT '', absent TEXT NOT NULL DEFAULT '[]', checked_at TEXT, last INTEGER
 );
 CREATE TABLE IF NOT EXISTS covers (
   series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE, number INTEGER NOT NULL, own INTEGER NOT NULL,
@@ -56,6 +56,9 @@ class Store:
         private_file(self.path, create=True)
         with self.open() as db:
             db.executescript(SCHEMA)
+            for table, column in (("series", "published"), ("cover_sources", "last")):  # cuántos tomos dices que hay y cuántos van en Japón
+                if column not in {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER")
             # Las bases de antes de la versión simple traen más columnas y tablas: se quedan, pero no se miran.
             if "wanted" not in {row["name"] for row in db.execute("PRAGMA table_info(volumes)")}:
                 db.execute("ALTER TABLE volumes ADD COLUMN wanted INTEGER NOT NULL DEFAULT 0")
@@ -81,7 +84,8 @@ def collection(db) -> list[dict]:
     for row in db.execute("SELECT series_id, number, owned, wanted, dismissed, isbn FROM volumes ORDER BY number"):
         volumes.setdefault(row["series_id"], []).append({k: row[k] for k in row.keys() if k != "series_id"})
     return [{**dict(row), "alt": json.loads(row["alt"]), "volumes": volumes.get(row["id"], [])} for row in db.execute(
-        "SELECT id, title, alt, author, follow, created_at FROM series WHERE deleted_at IS NULL ORDER BY title COLLATE NOCASE")]
+        "SELECT s.id, s.title, s.alt, s.author, s.published, s.follow, s.created_at, c.last FROM series s "
+        "LEFT JOIN cover_sources c ON c.series_id = s.id WHERE s.deleted_at IS NULL ORDER BY s.title COLLATE NOCASE")]
 
 
 # estado: owned, wanted, dismissed
@@ -95,6 +99,6 @@ def mark(db, series_id: int, numbers, state: str) -> None:
                    [(series_id, n, *STATES[state]) for n in numbers])
 
 
-def add_series(db, title: str, *, author="", alt=(), follow=True, created_at=None) -> int:
-    return db.execute("INSERT INTO series (title, alt, author, follow, created_at) VALUES (?,?,?,?,?)",
-                      (title, json.dumps(list(alt), ensure_ascii=False), author, int(follow), created_at or now())).lastrowid
+def add_series(db, title: str, *, author="", alt=(), published=None, follow=True, created_at=None) -> int:
+    return db.execute("INSERT INTO series (title, alt, author, published, follow, created_at) VALUES (?,?,?,?,?,?)",
+                      (title, json.dumps(list(alt), ensure_ascii=False), author, published, int(follow), created_at or now())).lastrowid
