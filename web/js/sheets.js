@@ -1,5 +1,5 @@
 // Hojas que suben desde abajo: un tomo, editar serie y elegir portadas.
-import { html, raw } from "./lib.js";
+import { html } from "./lib.js";
 import { ICONS, field } from "./parts.js";
 
 const sheet = document.getElementById("sheet");
@@ -17,7 +17,7 @@ function open(title, body) {
 export function volume(s, n) {
   const now = s.summary.owned.includes(n) ? "tengo" : s.summary.wanted.includes(n) ? "quiero" : "nada", ids = html`data-series="${s.id}" data-n="${n}"`;
   const own = s.covers?.[n]?.own;
-  open(`${s.title} ${n}`, html`<div class="states" role="group" aria-label="Este tomo">${[["tengo", "Lo tengo"], ["quiero", "Lo quiero"], ["nada", "Quitar"]].map(([state, label]) =>
+  open(`${s.title} ${n}`, html`<div class="states" role="group" aria-label="Este tomo">${[["tengo", "Lo tengo"], ["quiero", "Lo quiero"], ...(now === "nada" ? [] : [["nada", "Quitar"]])].map(([state, label]) =>
     html`<button type="button" class="btn" data-do="mark" data-state="${state}" ${ids} aria-pressed="${String(state === now)}">${label}</button>`)}</div>
     <fieldset><legend>Portada</legend><div class="row">
       <label class="btn">${own ? "Cambiar mi foto" : "Poner mi foto"}<input class="hidden" type="file" accept="image/*" data-change="cover" ${ids}></label>
@@ -38,9 +38,8 @@ export function covers(s, options, text = "") {
 export function edit(s) {
   open("Editar serie", html`<form data-submit="edit" data-series="${s.id}">
     ${field("Título", html`<input name="title" required maxlength="200" value="${s.title}">`)}
-    <label class="check"><input type="checkbox" name="follow" ${raw(s.follow ? "checked" : "")}>Poner en Quiero los que me faltan</label>
     ${field("¿Cuántos tomos hay?", html`<input name="published" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" placeholder="${s.last || "No lo sé"}" value="${s.published || ""}">`,
-      s.last ? `En Japón van ${s.last}. Si tu edición tiene otros, escríbelo.` : "Si lo escribes, los que te falten salen en Quiero.")}
+      s.last ? `En Japón van ${s.last}. Si tu edición tiene otros, escríbelo.` : "Si lo escribes, verás los que te faltan.")}
     <fieldset><legend>Portadas</legend><div class="row"><button type="button" class="btn" data-do="covers" data-series="${s.id}">Elegir portadas</button></div>
       <small>${{ lista: "Puestas de MangaDex", dudosa: "No he encontrado esta serie con seguridad", ninguna: "Sin portadas, como pediste" }[s.cover_state] || "Aún sin buscar"}</small></fieldset>
     <div class="row"><button class="btn main">Guardar</button><button type="button" class="btn" data-do="delete" data-series="${s.id}">Borrar serie</button></div></form>`);

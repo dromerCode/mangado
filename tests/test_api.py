@@ -40,7 +40,7 @@ def mark(api, sid, number, state):
 def test_apuntar_y_que_siga_ahi(tmp_path, api):
     new(api, numbers="1-3, 5")
     other = TestClient(base_url="http://localhost", app=create_app(tmp_path))  # segundo arranque sobre los mismos datos
-    assert lists(other) == {"owned": [1, 2, 3, 5], "wanted": [4]}
+    assert lists(other) == {"owned": [1, 2, 3, 5], "wanted": []}
     assert only(other)["author"] == "Katsuhiro Otomo"  # del catálogo local
 
 
@@ -63,34 +63,24 @@ def test_querer_y_luego_tener(api):
     assert lists(api) == {"owned": [1], "wanted": [2]}
 
 
-def test_un_hueco_quitado_no_vuelve(api):
+def test_lo_que_falta_no_entra_solo_en_quiero(api):
     sid = new(api, numbers="1, 4")
-    assert lists(api)["wanted"] == [2, 3]
-    mark(api, sid, 2, "nada")
-    assert lists(api)["wanted"] == [3]
-    new(api, numbers="6")
-    assert lists(api)["wanted"] == [3, 5]
-    mark(api, sid, 2, "olvidar")  # deshacer
-    assert lists(api)["wanted"] == [2, 3, 5]
-
-
-def test_no_completar_quita_los_huecos_pero_no_lo_que_pediste(api):
-    sid = new(api, numbers="1, 4")
-    mark(api, sid, 9, "quiero")
-    assert api.patch(f"/api/series/{sid}", json={"follow": False}).status_code == 200
-    assert lists(api)["wanted"] == [9]
-    new(api, numbers="7")
-    assert lists(api)["wanted"] == [9]
+    assert lists(api)["wanted"] == [] and only(api)["summary"]["missing"] == [2, 3]
+    mark(api, sid, 2, "quiero")
+    assert lists(api)["wanted"] == [2] and only(api)["summary"]["missing"] == [3]
+    mark(api, sid, 2, "nada")  # dejar de quererlo no lo esconde
+    mark(api, sid, 4, "nada")
+    assert lists(api) == {"owned": [1], "wanted": []} and only(api)["summary"]["missing"] == []
 
 
 def test_decir_cuantos_tomos_hay_y_volver_a_no_saberlo(api):
     sid = new(api, numbers="1")
     assert api.patch(f"/api/series/{sid}", json={"published": 3}).status_code == 200
-    assert (lists(api)["wanted"], only(api)["published"]) == ([2, 3], 3)
-    api.patch(f"/api/series/{sid}", json={"title": "Akira", "follow": True})  # lo que no se manda no se toca
+    assert (only(api)["summary"]["missing"], only(api)["published"]) == ([2, 3], 3)
+    api.patch(f"/api/series/{sid}", json={"title": "Akira"})  # lo que no se manda no se toca
     assert only(api)["published"] == 3
     api.patch(f"/api/series/{sid}", json={"published": 0})
-    assert (lists(api)["wanted"], only(api)["published"]) == ([], None)
+    assert (only(api)["summary"]["missing"], only(api)["published"]) == ([], None)
     for bad in (-1, 1000, "x"):
         assert api.patch(f"/api/series/{sid}", json={"published": bad}).status_code == 422
 
@@ -181,7 +171,7 @@ def test_una_base_de_la_version_anterior_se_abre(tmp_path):
         db.executescript(OLD)
     for _ in range(2):  # y volver a arrancar no cambia nada
         api = TestClient(base_url="http://localhost", app=create_app(tmp_path))
-        assert only(api)["title"] == "Akira" and lists(api) == {"owned": [1, 3], "wanted": [2, 4, 5, 6]}  # decía que hay 6
+        assert only(api)["title"] == "Akira" and only(api)["summary"] == {"owned": [1, 3], "wanted": [], "missing": [2, 4, 5, 6]}  # decía que hay 6
     assert new(api, "Nana") and mark(api, 1, 2, "quiero").status_code == 200
     with sqlite3.connect(tmp_path / "mangado.db") as db:  # lo de antes no se borra
         assert db.execute("SELECT borrower FROM loans").fetchall() == [("Ana",)]

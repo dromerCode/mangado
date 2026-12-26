@@ -391,7 +391,7 @@ class Covers:
     def _download(self, series: dict, row: dict) -> int:
         def due() -> set[int]:
             summary = core.summarize(series)
-            return {*summary["owned"], *summary["wanted"]}
+            return {n for numbers in summary.values() for n in numbers}
         recent = fresh(row)
         absent = set(json.loads(row["absent"])) if recent else set()
         with self.store.open() as db:
@@ -402,7 +402,7 @@ class Covers:
         series["last"] = min(max(volumes, default=0), core.MAX_NUMBER)
         with self.store.open() as db:
             db.execute("UPDATE cover_sources SET last=? WHERE series_id=? AND source_id=?", (series["last"], series["id"], row["source_id"]))
-        wanted, owned = due(), {v["number"] for v in series["volumes"] if v["owned"]}  # al saber cuántos hay puede haber más que querer
+        wanted, owned = due(), {v["number"] for v in series["volumes"] if v["owned"]}  # al saber cuántos hay pueden faltar más
         lang = language(volumes, sorted(owned), row["origin_lang"])
         if lang != row["lang"]:
             have = set()

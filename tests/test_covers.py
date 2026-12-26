@@ -391,16 +391,16 @@ def test_una_imagen_rota_se_salta(api, web):
     assert sorted(only(api)["covers"]) == ["2"]
 
 
-def test_mangadex_dice_cuantos_tomos_hay_y_se_quieren_los_que_faltan(api, web):
+def test_mangadex_dice_cuantos_tomos_hay_y_salen_los_que_faltan(api, web):
     upto(web, 6)
     sid = add(api, numbers="1-2, 4")
     assert only(api)["last"] is None
     assert pull(api) == 6  # y se bajan sus portadas en la misma vuelta
-    assert (only(api)["last"], only(api)["summary"]["wanted"]) == (6, [3, 5, 6])
+    assert (only(api)["last"], only(api)["summary"]["missing"]) == (6, [3, 5, 6])
     web.calls.clear()
     assert pull(api) == 0 and web.calls == []
     api.put(f"/api/series/{sid}/portadas", json={"id": None})
-    assert (only(api)["last"], only(api)["summary"]["wanted"]) == (None, [3])
+    assert (only(api)["last"], only(api)["summary"]["missing"]) == (None, [3])
 
 
 def test_los_que_no_tienes_salen_en_japones_si_no_hay_portada_espanola(api, web):
@@ -424,7 +424,7 @@ def test_a_la_semana_se_mira_si_hay_tomos_nuevos(tmp_path, api, web):
     assert pull(api) == 0 and only(api)["last"] == 1
     with sqlite3.connect(tmp_path / "mangado.db") as db:
         db.execute("UPDATE cover_sources SET checked_at='2020-01-01T00:00:00'")
-    assert pull(api) == 1 and only(api)["summary"]["wanted"] == [2]
+    assert pull(api) == 1 and only(api)["summary"]["missing"] == [2]
 
 
 def test_una_base_sin_ese_dato_lo_pide_una_vez(tmp_path, api, web):

@@ -35,7 +35,7 @@ class Body(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
-State = Literal["tengo", "quiero", "nada", "olvidar"]  # «olvidar» es para deshacer: como si nunca se hubiera apuntado
+State = Literal["tengo", "quiero", "nada"]
 
 
 class CoverSourceIn(Body):
@@ -48,7 +48,6 @@ class SeriesPatch(Body):
     title: str | None = Field(None, min_length=1, max_length=200)
     author: str | None = Field(None, max_length=200)
     published: int | None = Field(None, ge=0, le=core.MAX_NUMBER)  # 0: ya no lo digo yo
-    follow: bool | None = None
 
 
 class VolumePatch(Body):

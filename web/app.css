@@ -115,17 +115,17 @@ nav .plus svg { width: 34px; padding: 5px; background: var(--ink); color: var(--
 .btn[data-do=delete], .btn[data-state=nada], #sheet-error, [role=alert] { color: var(--obi) }
 .obi { margin: 20px 0; padding: 12px 14px; border-left: 5px solid; background: var(--blush); color: var(--obi); font-weight: 750 }
 .obi.settled { color: var(--ink); background: var(--hole) }
+.obi .link { display: flex; justify-content: flex-start; margin-top: 2px }
 .obi a { display: flex; align-items: center; min-height: 44px }
 form, fieldset, .field { display: grid; min-width: 0; gap: 16px }
 fieldset { border: 0; padding: 0; gap: 10px }
 legend { padding: 0; margin-bottom: 8px }
-.field, legend, .check { font-weight: 750 }
+.field, legend { font-weight: 750 }
 .field { gap: 6px }
 .field small { font-weight: 475 }
 input:not([type=checkbox],[type=file],[type=radio]), select { min-width: 0; width: 100%; min-height: 48px; font-size: 17px; font-weight: 530; padding: 9px 12px; background: var(--card); border: 1px solid var(--control); border-bottom-width: 2px; border-radius: 6px }
 input::placeholder { color: var(--soft); opacity: 1 }
 input[type=checkbox] { width: 24px; height: 24px; flex: none; accent-color: var(--obi) }
-.check { display: flex; gap: 10px; align-items: center; min-height: 44px }
 
 /* Listas */
 .list { list-style: none; padding: 0; margin: 10px 0 }
@@ -167,10 +167,12 @@ dialog .options button { min-height: 48px }
 #view .ticks { position: relative; overflow-x: auto; overscroll-behavior-inline: contain; justify-content: safe center; width: round(down, 100%, 44px); max-width: 792px; gap: 0; scroll-snap-type: x proximity; margin-top: 7px; scrollbar-width: thin; scrollbar-color: var(--control) transparent }
 #view .tick { scroll-snap-align: start; flex: 0 0 44px; height: 44px; padding: 0 2px; font-size: 15px; font-weight: 750; line-height: 26px; border-bottom: 3px solid transparent }
 #view .tick i { height: 7px; background: var(--ink); opacity: 1; transform: none; border: 0 }
-#view .tick.falta { color: var(--obi) }
-#view .tick.falta i { background: var(--obi) }
+#view .tick.falta { color: var(--soft) }
+#view .tick.falta i { background: none; border: 1.5px dashed }
+#view .tick.quieres { color: var(--obi) }
+#view .tick.quieres i { background: var(--obi) }
 #view .tick.here { border-color: currentColor; background: var(--hole) }
-#view .tick.falta.here { background: var(--blush) }
+#view .tick.quieres.here { background: var(--blush) }
 [data-page=serie] .top { border-bottom: 2px solid }
 [data-page=serie] #caption + .obi { margin-top: calc(44px + var(--safe)) }
 [data-page=estante] #caption:has(h1) { padding-bottom: 14px }
@@ -252,7 +254,6 @@ dialog .options button { min-height: 48px }
 .states [aria-pressed=true] { background: var(--gold); border-color: transparent; color: var(--deep) }
 .more { margin-top: 20px }
 .more .btn { flex: 1 }
-.quiet { padding: 0 6px; font-size: 14px; font-weight: 650; color: var(--soft) }
 #light[aria-pressed=true] { background: var(--gold); border-color: transparent; color: var(--deep) }
 [hidden] { display: none !important }
 

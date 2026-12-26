@@ -24,9 +24,10 @@ export function caption({ s, n, state, home }) {
       <p class="row"><a class="link" href="#/serie/${s.id}">Abrir serie${ICONS.arrow}</a></p>`;
   const ids = html`data-series="${s.id}" data-n="${n}"`;
   return html`<h1 tabindex="-1">${s.title} ${n}</h1>${by(s)}
-    <p class="how">${state === "tienes" ? "Lo tienes" : html`<em>Lo quieres</em>`}</p>
+    <p class="how">${{ tienes: "Lo tienes", quieres: html`<em>Lo quieres</em>`, falta: "Te falta" }[state]}</p>
     ${ticks(volumeBooks(s), n)}
-    <p class="row">${state === "falta" && html`<button class="btn pink" data-do="mark" data-state="tengo" ${ids}>Ya lo tengo</button>`}<button class="link" data-do="volume" ${ids}>Cambiar</button></p>`;
+    <p class="row">${state !== "tienes" && html`<button class="btn pink" data-do="mark" data-state="tengo" ${ids}>Ya lo tengo</button>`}
+      ${state === "falta" ? html`<button class="btn" data-do="mark" data-state="quiero" ${ids}>Lo quiero</button>` : html`<button class="link" data-do="volume" ${ids}>Cambiar</button>`}</p>`;
 }
 
 /** El estante del móvil: las series tumbadas, una encima de otra. */
@@ -52,10 +53,12 @@ export function home(state, narrow) {
     ${narrow ? pile(state) : html`<div id="stage" class="stage" role="group" aria-label="Estantería. Usa las flechas para cambiar de serie"></div><div id="caption"></div>`}`;
 }
 
-/** Qué falta, de dónde sale cuántos hay y si no se han encontrado sus portadas. */
+/** Qué quieres, qué falta, de dónde sale cuántos hay y si no se han encontrado sus portadas. */
 export function missing(s) {
-  const { owned, wanted, gaps } = s.summary, guessed = !s.published && s.last > Math.max(0, ...owned) && gaps.includes(s.last);
-  return html`${volumeBooks(s).length > 0 && html`<div class="obi${wanted.length ? "" : " settled"}">${wanted.length ? `Quieres ${ranges(wanted)}` : "No te falta ninguno"}</div>`}
+  const { owned, wanted, missing: lack } = s.summary, one = lack.length === 1, guessed = !s.published && s.last > Math.max(0, ...owned) && lack.includes(s.last);
+  return html`${wanted.length > 0 && html`<div class="obi">Quieres ${ranges(wanted)}</div>`}
+    ${lack.length > 0 && html`<div class="obi settled">${one ? "Te falta el" : "Te faltan"} ${ranges(lack)}<button type="button" class="link" data-do="note" value="quiero" data-series="${s.id}" data-numbers="${ranges(lack)}">${one ? "Lo quiero" : "Los quiero todos"}</button></div>`}
+    ${owned.length > 0 && !wanted.length && !lack.length && html`<div class="obi settled">No te falta ninguno</div>`}
     ${s.cover_state === "dudosa" && html`<p class="soft">No encuentro sus portadas. <button type="button" class="link" data-do="covers" data-series="${s.id}">Elegirlas</button></p>`}
     ${guessed && html`<p class="soft">En Japón van ${s.last}. <button type="button" class="link" data-do="edit" data-series="${s.id}">Aquí hay otros</button></p>`}`;
 }
@@ -79,9 +82,8 @@ export function want(state) {
     ${list.length ? html`<p class="soft">${plural(total, "tomo", "tomos")} de ${plural(list.length, "serie", "series")}. Toca un número cuando lo tengas.</p>
     <ul class="list">${list.map((s) => html`<li>${thumb(s, s.summary.wanted[0], "falta")}<div class="grow"><a href="#/serie/${s.id}"><strong>${s.title}</strong></a>
       <div class="chips">${s.summary.wanted.slice(0, CHIPS).map((n) => html`<button class="chip" data-do="volume" data-series="${s.id}" data-n="${n}" aria-label="${s.title}, tomo ${n}">${n}</button>`)}
-      ${s.summary.wanted.length > CHIPS && html`<a class="link" href="#/serie/${s.id}">y ${s.summary.wanted.length - CHIPS} más</a>`}
-      ${s.summary.gaps.length > 0 && html`<button class="link quiet" data-do="unfollow" data-series="${s.id}" aria-label="No completo ${s.title}">No la completo</button>`}</div></div></li>`)}</ul>`
-      : html`<p class="empty">Nada por ahora. Si te salta un número en una serie, saldrá aquí solo. Lo demás, desde <a href="#/anadir">Añadir</a>.</p>`}`;
+      ${s.summary.wanted.length > CHIPS && html`<a class="link" href="#/serie/${s.id}">y ${s.summary.wanted.length - CHIPS} más</a>`}</div></div></li>`)}</ul>`
+      : html`<p class="empty">Nada por ahora. Toca «Lo quiero» en un tomo que te falte o búscalo en <a href="#/anadir">Añadir</a>.</p>`}`;
 }
 
 /** Saber si lo tengo y apuntarlo: con la cámara o escribiendo. */

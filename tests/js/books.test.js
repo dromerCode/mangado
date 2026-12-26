@@ -8,7 +8,7 @@ const luminance = hex => hex.slice(1).match(/../g).map(c => parseInt(c, 16) / 25
 const ratio = (a, b) => { const [x, y] = [a, b].map(luminance).sort((p, q) => p - q); return (y + .05) / (x + .05); };
 const cover = (id, color = "#336699") => ({ id, ratio: .7, color, own: false });
 const serie = (over = {}) => ({ id: 7, title: "Luna", author: "Sol", original: "月", volumes: [], covers: {},
-  summary: { owned: [1, 2, 4], wanted: [3, 5], gaps: [3] }, ...over });
+  summary: { owned: [1, 2, 4], wanted: [5], missing: [3] }, ...over });
 
 test("la letra se lee sobre cualquier color de portada", () => {
   for (let i = 0; i < 4096; i += 7) {
@@ -27,20 +27,20 @@ test("el lomo sale de la portada y, si no hay, del título", () => {
   assert.equal(bare.bg, look(serie(), 4).bg);
 });
 
-test("cada tomo dice si lo tienes o lo quieres", () => {
+test("cada tomo dice si lo tienes, lo quieres o te falta", () => {
   const books = volumeBooks(serie());
-  assert.deepEqual(books.map(b => [b.n, b.state]), [[1, "tienes"], [2, "tienes"], [3, "falta"], [4, "tienes"], [5, "falta"]]);
+  assert.deepEqual(books.map(b => [b.n, b.state]), [[1, "tienes"], [2, "tienes"], [3, "falta"], [4, "tienes"], [5, "quieres"]]);
   assert.equal(books[0].label, "Tomo 1, lo tienes, Luna");
-  assert.equal(books[2].label, "Tomo 3, lo quieres, Luna");
+  assert.equal(books[2].label, "Tomo 3, te falta, Luna");
 });
 
 test("en Tengo va un libro por serie, y las que solo quieres no salen", () => {
-  const books = seriesBooks({ series: [serie({ id: 1, summary: { owned: [], wanted: [1], gaps: [] } }), serie({ id: 2 })] });
-  assert.deepEqual(books.map(b => [b.s.id, b.n, b.label]), [[2, 1, "Luna, tienes 1-2, 4, quieres 3, 5"]]);
+  const books = seriesBooks({ series: [serie({ id: 1, summary: { owned: [], wanted: [1], missing: [] } }), serie({ id: 2 })] });
+  assert.deepEqual(books.map(b => [b.s.id, b.n, b.label]), [[2, 1, "Luna, tienes 1-2, 4, quieres 5"]]);
   assert.equal(seriesBooks({ series: [serie({ covers: { 4: cover("x") } })] })[0].n, 4, "enseña un tomo que tenga portada");
 });
 
-const owned = n => serie({ summary: { owned: Array.from({ length: n }, (_, i) => i + 1), wanted: [], gaps: [] } });
+const owned = n => serie({ summary: { owned: Array.from({ length: n }, (_, i) => i + 1), wanted: [], missing: [] } });
 test("el del centro mira de frente y los demás no se pisan", () => {
   for (const narrow of [false, true]) {
     const g = layout(volumeBooks(owned(30)), 400, narrow);

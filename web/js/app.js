@@ -216,7 +216,7 @@ function setStage(name, id, at) {
     return;
   }
   const find = (test, fallback) => { const i = books.findIndex(test); return i < 0 ? fallback : i; };
-  const start = name === "serie" ? (at ? find((b) => b.n === Number(at), 0) : 0)
+  const start = name === "serie" ? find((b) => (at ? b.n === Number(at) : b.state === "tienes"), 0)
     : empty ? 3 : find((b) => b.s.id === lastSeries, Math.min(2, Math.floor((books.length - 1) / 2)));
   stage = mount(place, books, {
     start,
@@ -238,8 +238,7 @@ function setStage(name, id, at) {
   stage.key = key;
 }
 
-const coversSign = (s) => JSON.stringify(s.series.map((x) => [x.id, x.covers, x.original, x.cover_state]));
-const known = (s) => String(s.series.map((x) => x.last)); // cuántos tomos van en Japón
+const coversSign = (s) => JSON.stringify(s.series.map((x) => [x.id, x.covers, x.original, x.cover_state, x.last]));
 let waiting = 0;
 /** Mientras el servidor baja portadas, se van poniendo sin mover nada de sitio. */
 function watchCovers() {
@@ -248,11 +247,10 @@ function watchCovers() {
     try {
       if (!document.hidden && !readOnly()) {
         const before = coversSign(state), latest = await api("GET", "estado");
-        const more = known(latest) !== known(state), [name, id] = route();
+        const [name, id] = route();
         state = { ...state, series: latest.series, covers_busy: latest.covers_busy };
         const here = name === "serie" && state.series.find((s) => s.id === Number(id));
         if (here && $("missing")) $("missing").innerHTML = String(views.missing(here));
-        if (more && name === "quiero" && !$("sheet").open) await draw(); // al saber cuántos hay, faltan más
         if (coversSign(latest) !== before) {
           if (stage) setStage(...route());
           else if (!route()[0] && document.querySelector(".pile")) await draw();
@@ -327,7 +325,7 @@ async function run(work, message, undo) {
 }
 
 /** Cómo estaba cada tomo, para poder deshacer. */
-const before = (s, n) => { const v = s.volumes.find((x) => x.number === n); return v?.owned ? "tengo" : v?.wanted ? "quiero" : v?.dismissed ? "nada" : "olvidar"; };
+const before = (s, n) => { const v = s.volumes.find((x) => x.number === n); return v?.owned ? "tengo" : v?.wanted ? "quiero" : "nada"; };
 const note = (state, items) => api("POST", "apuntar", { state, items });
 /** Apunta tomos de una serie tuya, se puede deshacer y el gato se alegra. */
 async function put(s, numbers, to) {
@@ -337,7 +335,7 @@ async function put(s, numbers, to) {
   const back = async () => {
     for (const [state, list] of was) {
       const items = [{ series_id: s.id, numbers: ranges(list) }];
-      if (state === "quiero") await note("olvidar", items); // querer uno que ya tienes no te lo quita: primero se suelta
+      if (state === "quiero") await note("nada", items); // querer uno que ya tienes no te lo quita: primero se suelta
       await note(state, items);
     }
   };
@@ -365,7 +363,6 @@ const actions = {
   edit: (el) => sheets.edit(seriesOf(el)),
   mark: (el) => (el.getAttribute("aria-pressed") === "true" ? sheets.close() : put(seriesOf(el), [Number(el.dataset.n)], el.dataset.state)),
   note: (el) => put(seriesOf(el), numbersIn(el.dataset.numbers), el.value),
-  unfollow: (el) => { const s = seriesOf(el), set = (follow) => api("PATCH", `series/${s.id}`, { follow }); return run(() => set(false), `Lo que falta de ${s.title} ya no sale`, () => set(true)); },
   tick: (el) => {
     if (stage?.key.startsWith("serie")) stage.go(Number(el.dataset.i));
     else location.hash = `#/serie/${el.dataset.series}/${el.dataset.n}`;
@@ -431,7 +428,7 @@ const submits = {
     return run(() => note(f.state, [item]).then((r) => { location.hash = f.state === "tengo" ? `#/serie/${r.series[0]}` : "#/quiero"; return r; }), `${f.title}, ${f.state === "tengo" ? "a la estantería" : "a Quiero"}`);
   },
   covers: (f, form) => f.q.trim() && findCovers(seriesOf(form), f.q.trim()),
-  edit: (f, form) => run(() => api("PATCH", `series/${form.dataset.series}`, { title: f.title, follow: f.follow === "on", published: Number(f.published) || 0 }), "Guardado"),
+  edit: (f, form) => run(() => api("PATCH", `series/${form.dataset.series}`, { title: f.title, published: Number(f.published) || 0 }), "Guardado"),
 };
 
 const changes = {

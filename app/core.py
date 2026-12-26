@@ -51,11 +51,8 @@ def total(series: dict) -> int:
 
 
 def summarize(series: dict) -> dict:
-    """Qué tienes y qué quieres. Lo que falta de una serie que ya has empezado se quiere solo, salvo que lo hayas quitado o no la completes."""
-    volumes = series["volumes"]
-    owned = sorted(v["number"] for v in volumes if v["owned"])
-    have, dropped = set(owned), {v["number"] for v in volumes if v["dismissed"]}
+    """Qué tienes, qué quieres y qué te falta. En Quiero solo entra lo que marcas tú; lo que falta de una serie empezada solo se dice."""
+    owned = sorted(v["number"] for v in series["volumes"] if v["owned"])
+    wanted = sorted(v["number"] for v in series["volumes"] if v["wanted"] and not v["owned"])
     end = max(*owned, total(series)) if owned else 0
-    gaps = [n for n in range(1, end + 1) if n not in have and n not in dropped] if series["follow"] else []
-    marked = {v["number"] for v in volumes if v["wanted"] and not v["owned"]}
-    return {"owned": owned, "wanted": sorted(marked.union(gaps)), "gaps": gaps}
+    return {"owned": owned, "wanted": wanted, "missing": sorted({*range(1, end + 1)} - {*owned, *wanted})}

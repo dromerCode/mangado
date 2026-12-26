@@ -32,8 +32,9 @@
 .book .edge { display: none; width: var(--w); height: var(--h); left: calc(var(--w) / -2); top: calc(var(--h) / -2); border: 2px dashed var(--soft); opacity: var(--focus); transform: translateZ(calc(var(--t) / 2 + 1px)) }
 .book:focus-visible .edge { display: block; border: 3px solid var(--ink); inset: auto; opacity: 1 }
 
-/* Discontinuo: no lo tienes. */
-.book.falta:not(.home) { --rim: var(--obi) }
+/* Discontinuo: no lo tienes. En rojo, lo quieres. */
+.book.falta:not(.home) { --rim: var(--soft) }
+.book.quieres:not(.home) { --rim: var(--obi) }
 .book.falta:not(.home) :is(.pages, .back, .art, .name) { display: none }
 .book.falta:not(.home) .front { filter: grayscale(1); opacity: calc(var(--focus) * .34) }
 .book.falta:not(.home) .front::after { background: none }
@@ -58,10 +59,11 @@
 .ticks.many { gap: 1px }
 .tick { flex: 0 1 15px; min-width: 0; height: 32px; padding: 7px 0 }
 .tick i { display: block; height: 100%; border-radius: 1px; background: var(--ink); opacity: .42; transition: transform .2s, opacity .2s }
-.tick.falta i { background: none; border: 1.5px dashed var(--obi); opacity: 1 }
-.ticks.many .tick.falta i { background: var(--obi); border: 0 }
+.tick:is(.falta, .quieres) i { background: none; border: 1.5px dashed var(--soft); opacity: 1 }
+.tick.quieres i { border-color: var(--obi) }
+.ticks.many .tick.quieres i { background: var(--obi); border: 0 }
 .tick.here i { transform: scaleY(1.65); opacity: 1 }
-.tick.falta.here i { background: var(--obi) }
+.tick.quieres.here i { background: var(--obi) }
 
 /* ---- pila tumbada ---- */
 .pile { display: grid; gap: 5px; margin-top: 4px }

@@ -62,7 +62,7 @@ def test_perdida_y_recuperacion(tmp_path, monkeypatch):
         assert actual == expected
         a, b = api.get("/api/estado").json()["series"]
         assert a["summary"]["owned"] == [1, 2, 3] and a["volumes"][0]["isbn"] == "9780306406157"
-        assert b["summary"] == {"owned": [], "wanted": [2], "gaps": []}
+        assert b["summary"] == {"owned": [], "wanted": [2], "missing": []}
     print(f"16 días, 14 copias, {selected.name} restaurada sin base activa, integridad y exportación correctas")
 
 

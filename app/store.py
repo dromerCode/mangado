@@ -12,11 +12,11 @@ from .storage_paths import database, directory, private_file
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS series (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '[]', author TEXT NOT NULL DEFAULT '',
-  published INTEGER, follow INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, deleted_at TEXT
+  published INTEGER, created_at TEXT NOT NULL, deleted_at TEXT
 );
 CREATE TABLE IF NOT EXISTS volumes (
   series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE, number INTEGER NOT NULL,
-  owned INTEGER NOT NULL DEFAULT 0, wanted INTEGER NOT NULL DEFAULT 0, dismissed INTEGER NOT NULL DEFAULT 0,
+  owned INTEGER NOT NULL DEFAULT 0, wanted INTEGER NOT NULL DEFAULT 0,
   isbn TEXT UNIQUE, PRIMARY KEY (series_id, number)
 );
 CREATE TABLE IF NOT EXISTS cover_sources (
@@ -81,24 +81,24 @@ class Store:
 
 def collection(db) -> list[dict]:
     volumes: dict[int, list] = {}
-    for row in db.execute("SELECT series_id, number, owned, wanted, dismissed, isbn FROM volumes ORDER BY number"):
+    for row in db.execute("SELECT series_id, number, owned, wanted, isbn FROM volumes ORDER BY number"):
         volumes.setdefault(row["series_id"], []).append({k: row[k] for k in row.keys() if k != "series_id"})
     return [{**dict(row), "alt": json.loads(row["alt"]), "volumes": volumes.get(row["id"], [])} for row in db.execute(
-        "SELECT s.id, s.title, s.alt, s.author, s.published, s.follow, s.created_at, c.last FROM series s "
+        "SELECT s.id, s.title, s.alt, s.author, s.published, s.created_at, c.last FROM series s "
         "LEFT JOIN cover_sources c ON c.series_id = s.id WHERE s.deleted_at IS NULL ORDER BY s.title COLLATE NOCASE")]
 
 
-# estado: owned, wanted, dismissed
-STATES = {"tengo": (1, 0, 0), "quiero": (0, 1, 0), "nada": (0, 0, 1), "olvidar": (0, 0, 0)}
+# estado: owned, wanted
+STATES = {"tengo": (1, 0), "quiero": (0, 1), "nada": (0, 0)}
 
 
 def mark(db, series_id: int, numbers, state: str) -> None:
-    """Un tomo se tiene, se quiere o nada. «Nada» también recuerda que ese hueco no lo quieres."""
-    db.executemany("INSERT INTO volumes (series_id, number, owned, wanted, dismissed) VALUES (?,?,?,?,?) ON CONFLICT(series_id, number) "
-                   "DO UPDATE SET owned=excluded.owned, wanted=excluded.wanted, dismissed=excluded.dismissed",
+    """Un tomo se tiene, se quiere o nada."""
+    db.executemany("INSERT INTO volumes (series_id, number, owned, wanted) VALUES (?,?,?,?) ON CONFLICT(series_id, number) "
+                   "DO UPDATE SET owned=excluded.owned, wanted=excluded.wanted",
                    [(series_id, n, *STATES[state]) for n in numbers])
 
 
-def add_series(db, title: str, *, author="", alt=(), published=None, follow=True, created_at=None) -> int:
-    return db.execute("INSERT INTO series (title, alt, author, published, follow, created_at) VALUES (?,?,?,?,?,?)",
-                      (title, json.dumps(list(alt), ensure_ascii=False), author, published, int(follow), created_at or now())).lastrowid
+def add_series(db, title: str, *, author="", alt=(), published=None, created_at=None) -> int:
+    return db.execute("INSERT INTO series (title, alt, author, published, created_at) VALUES (?,?,?,?,?)",
+                      (title, json.dumps(list(alt), ensure_ascii=False), author, published, created_at or now())).lastrowid

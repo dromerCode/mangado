@@ -7,19 +7,19 @@ import { thumb } from "../../web/js/parts.js";
 
 globalThis.document = { documentElement: { dataset: {} } };
 const cover = id => ({ id, ratio: .7, color: "#336699", own: false });
-const serie = (over = {}) => ({ id: 7, title: "Luna <b>", author: "Sol", original: "月", follow: 1, alt: [], volumes: [{ number: 2, owned: 1 }],
-  covers: { 1: cover("aa") }, summary: { owned: [1, 2, 4], wanted: [3, 5], gaps: [3] }, ...over });
-const none = (over) => serie({ id: 8, title: "Sol", summary: { owned: [], wanted: [], gaps: [] }, ...over });
+const serie = (over = {}) => ({ id: 7, title: "Luna <b>", author: "Sol", original: "月", alt: [], volumes: [{ number: 2, owned: 1 }],
+  covers: { 1: cover("aa") }, summary: { owned: [1, 2, 4], wanted: [5], missing: [3] }, ...over });
+const none = (over) => serie({ id: 8, title: "Sol", summary: { owned: [], wanted: [], missing: [] }, ...over });
 const state = (...series) => ({ series, covers_busy: false, backup: { last: null, count: 0, keep: 14 } });
 const text = value => String(value);
 
 test("Tengo cambia de forma en el móvil y cuenta lo que hay", () => {
-  const s = state(serie(), none({ summary: { owned: [], wanted: [1], gaps: [] } }));
+  const s = state(serie(), none({ summary: { owned: [], wanted: [1], missing: [] } }));
   const wide = text(views.home(s, false)), narrow = text(views.home(s, true));
   assert.match(wide, /id="stage"/);
   assert.doesNotMatch(wide, /class="lying/);
   assert.doesNotMatch(narrow, /id="stage"/);
-  assert.match(narrow, /<a class="lying[^"]*" href="#\/serie\/7"[^>]*tienes 1-2, 4, quieres 3, 5/);
+  assert.match(narrow, /<a class="lying[^"]*" href="#\/serie\/7"[^>]*tienes 1-2, 4, quieres 5/);
   assert.doesNotMatch(narrow, /serie\/8/);
   for (const page of [wide, narrow]) {
     assert.match(page, /3 tomos · 1 serie</);
@@ -29,7 +29,7 @@ test("Tengo cambia de forma en el móvil y cuenta lo que hay", () => {
 
 test("el pie del estante resume la serie", () => {
   const foot = text(views.caption(seriesBooks(state(serie()))[0]));
-  assert.match(foot, /月[^]*3 tomos[^]*quieres 3, 5/);
+  assert.match(foot, /月[^]*3 tomos[^]*quieres 5/);
   assert.match(foot, /href="#\/serie\/7"/);
   assert.equal(foot.match(/class="tick /g).length, 5);
   assert.doesNotMatch(foot, /Luna <b>/);
@@ -39,35 +39,36 @@ test("el pie de cada tomo dice cómo está y qué puedes hacer", () => {
   const books = volumeBooks(serie()), foot = n => text(views.caption(books.find(b => b.n === n)));
   assert.match(foot(1), /Lo tienes/);
   assert.doesNotMatch(foot(1), /Ya lo tengo/);
-  assert.match(foot(3), /Lo quieres[^]*data-do="mark" data-state="tengo"[^>]*data-n="3"/);
+  assert.match(foot(5), /Lo quieres[^]*data-do="mark" data-state="tengo"[^>]*data-n="5"/);
+  assert.doesNotMatch(foot(5), /data-state="quiero"/);
+  assert.match(foot(3), /Te falta[^]*data-state="tengo"[^>]*data-n="3"[^]*data-state="quiero"[^>]*data-n="3"/);
   assert.match(foot(1), /data-do="volume"/);
 });
 
 test("la serie dice qué quieres y aguanta estar vacía", () => {
-  assert.match(text(views.series(state(serie()), "7")), /Quieres 3, 5/);
-  assert.match(text(views.series(state(serie({ summary: { owned: [1], wanted: [], gaps: [] } })), "7")), /No te falta ninguno/);
+  assert.match(text(views.series(state(serie()), "7")), /Quieres 5[^]*Te falta el 3/);
+  assert.match(text(views.series(state(serie({ summary: { owned: [1], wanted: [], missing: [] } })), "7")), /No te falta ninguno/);
   assert.match(text(views.series(state(none()), "8")), /No tienes ni quieres ningún tomo[^]*data-submit="more"/);
   assert.match(text(views.series(state(), "8")), /Esa serie no está/);
 });
 
 test("la serie dice de dónde salen los que faltan y si no tiene portadas", () => {
-  const page = over => text(views.missing(serie(over))), tail = { summary: { owned: [1], wanted: [2, 3], gaps: [2, 3] }, last: 3 };
-  assert.match(page(tail), /Quieres 2-3[^]*En Japón van 3\.[^]*data-do="edit"/);
+  const page = over => text(views.missing(serie(over))), tail = { summary: { owned: [1], wanted: [], missing: [2, 3] }, last: 3 };
+  assert.match(page(tail), /Te faltan 2-3[^]*data-do="note" value="quiero"[^>]*data-numbers="2-3"[^]*En Japón van 3\.[^]*data-do="edit"/);
   assert.doesNotMatch(page({ ...tail, published: 3 }), /Japón/, "lo has dicho tú");
   assert.doesNotMatch(page({ last: 3 }), /Japón/, "ya los tienes todos");
-  assert.doesNotMatch(page({ ...tail, summary: { owned: [1], wanted: [], gaps: [] } }), /Japón/, "no la completas");
+  assert.doesNotMatch(page({ ...tail, summary: { owned: [1], wanted: [2, 3], missing: [] } }), /Te falta|Japón/, "ya los quieres todos");
   assert.match(page({ cover_state: "dudosa" }), /No encuentro sus portadas[^]*data-do="covers"/);
   assert.doesNotMatch(page({ cover_state: "lista" }), /portadas/);
 });
 
-test("Quiero es una sola lista, con huecos y pedidos", () => {
-  const page = text(views.want(state(serie(), none(), none({ id: 9, summary: { owned: [], wanted: [1], gaps: [] } }))));
-  assert.match(page, /3 tomos de 2 series/);
-  assert.equal(page.match(/class="chip"/g).length, 3);
-  assert.equal(page.match(/data-do="unfollow"/g).length, 1, "solo se puede dejar de completar si hay huecos");
+test("Quiero es una sola lista y solo lleva lo que has marcado", () => {
+  const page = text(views.want(state(serie(), none(), none({ id: 9, summary: { owned: [], wanted: [1], missing: [] } }))));
+  assert.match(page, /2 tomos de 2 series/);
+  assert.equal(page.match(/class="chip"/g).length, 2);
   assert.match(page, /class="thumb/);
   assert.match(text(views.want(state(none()))), /Nada por ahora/);
-  const long = text(views.want(state(none({ summary: { owned: [], wanted: Array.from({ length: 40 }, (_, i) => i + 1), gaps: [] } }))));
+  const long = text(views.want(state(none({ summary: { owned: [], wanted: Array.from({ length: 40 }, (_, i) => i + 1), missing: [] } }))));
   assert.match(long, /y 22 más/);
 });
 
@@ -84,7 +85,7 @@ test("las listas llevan la portada pequeña", () => {
 });
 
 test("el pie de tomos aguanta series larguísimas", () => {
-  const long = serie({ summary: { owned: Array.from({ length: 300 }, (_, i) => i + 1), wanted: [], gaps: [] } });
+  const long = serie({ summary: { owned: Array.from({ length: 300 }, (_, i) => i + 1), wanted: [], missing: [] } });
   assert.match(text(views.caption(volumeBooks(long)[0])), /class="ticks many"/);
 });
 

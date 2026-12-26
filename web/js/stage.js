@@ -72,7 +72,7 @@ export function mount(root, list, { start = 0, enter = true, onMove = () => {}, 
     const sign = signature(b);
     if (found.sign !== sign) {
       found.sign = sign;
-      found.el.className = `book ${b.state}${b.home ? " home" : ""}${b.ghost ? " ghost" : ""}`;
+      found.el.className = `book ${b.state === "quieres" ? "falta quieres" : b.state}${b.home ? " home" : ""}${b.ghost ? " ghost" : ""}`;
       found.el.setAttribute("aria-label", b.label);
       found.el.innerHTML = String(faces(b));
       size(found.el, b);

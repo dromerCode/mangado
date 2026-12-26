@@ -24,7 +24,7 @@ try {
     page.on("pageerror", (e) => errors.push(e.message));
     const serie = (id, title, total) => {
       const owned = Array.from({ length: total }, (_, i) => i + 1).filter((n) => n !== 7);
-      return { id, title, author: "", original: "", alt: [], covers: {}, volumes: owned.map((number) => ({ number, owned: 1 })), summary: { owned, wanted: [7], gaps: [7] } };
+      return { id, title, author: "", original: "", alt: [], covers: {}, volumes: owned.map((number) => ({ number, owned: 1 })), summary: { owned, wanted: [7], missing: [] } };
     };
     const series = [...Array.from({ length: 299 }, (_, i) => serie(i + 1, "Balda " + String(i).padStart(3, "0") + " Norte", 25)), serie(300, "Una Pieza", 110)];
     const state = { series, covers_busy: false, backup: {} };

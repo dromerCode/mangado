@@ -9,9 +9,10 @@ Una respuesta rápida a dos preguntas: qué manga tengo y qué manga quiero.
 - **Tengo**: la estantería, con las portadas. En el PC, en 3D.
 - **＋**: escanea códigos de barras o escribe «Frieren 5» o «Frieren 1-12». Dice al momento si lo tienes y, si no, lo apuntas
   en Tengo o en Quiero. Vale igual en casa y en la tienda.
-- **Quiero**: lo que has pedido y lo que te falta de las series que has empezado, también los tomos de después. Cuántos hay lo dice
+- **Quiero**: solo lo que marcas tú. Nada entra solo.
+- **Cada serie** enseña también los tomos que te faltan, en gris, con «Lo quiero» en cada uno y «Los quiero todos». Cuántos hay lo dice
   MangaDex y son los de Japón: si tu edición tiene otros, está **Editar → ¿Cuántos tomos hay?**. En las que juntan varios en uno
-  (Maximum, Kanzenban…) solo salen los huecos hasta que lo escribas. Con «No la completo», lo que falta de esa serie deja de salir.
+  (Maximum, Kanzenban…) solo salen los huecos hasta que lo escribas.
 - **Ajustes**: luz, descargar o recuperar la lista y copia.
 
 Sin cuentas y sin contraseña: no la saques de tu red. [Instalarla en el móvil](docs/pwa.md) · [Desplegar en ZimaOS](DESPLEGAR.md)
@@ -63,7 +64,7 @@ Las tres últimas usan Playwright. Si no está en el proyecto, indica dónde con
 
 | Dónde | Qué |
 |---|---|
-| `app/core.py` | Las reglas: qué se tiene, qué se quiere y qué es un hueco |
+| `app/core.py` | Las reglas: qué se tiene, qué se quiere y qué falta |
 | `app/store.py`, `transfer.py`, `backups.py` | SQLite, exportar y copias |
 | `app/covers.py`, `codes.py` | MangaDex y los catálogos de libros |
 | `app/main.py`, `guard.py` | La API y quién puede llamarla |

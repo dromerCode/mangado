@@ -18,10 +18,11 @@ export function look(s, n) {
   return { bg, ink: cover ? inkOn(bg) : ink, font: drawn.font, image: cover ? `/api/portadas/${cover.id}` : null, ratio: cover?.ratio || FLAT };
 }
 
+const SAYS = { tienes: "lo tienes", quieres: "lo quieres", falta: "te falta" };
 export function volumeBooks(s) {
-  const mine = new Set(s.summary.owned);
-  return [...mine, ...s.summary.wanted].sort((a, b) => a - b).map((n) => ({ key: `${s.id}-${n}`, s, n, state: mine.has(n) ? "tienes" : "falta",
-    label: `Tomo ${n}, ${mine.has(n) ? "lo tienes" : "lo quieres"}, ${s.title}` }));
+  const { owned, wanted, missing } = s.summary;
+  return [["tienes", owned], ["quieres", wanted], ["falta", missing]].flatMap(([state, list]) => list.map((n) => ({ n, state }))).sort((a, b) => a.n - b.n)
+    .map(({ n, state }) => ({ key: `${s.id}-${n}`, s, n, state, label: `Tomo ${n}, ${SAYS[state]}, ${s.title}` }));
 }
 
 /** Un libro por serie de la que tengas algo. Enseña el primer tomo que tenga portada. */
@@ -33,7 +34,7 @@ export const seriesBooks = (state) => state.series.filter((s) => s.summary.owned
 
 /** Huecos para la estantería vacía: tocar el del centro lleva a Añadir. */
 export function ghosts() {
-  const summary = { owned: [], wanted: [], gaps: [] };
+  const summary = { owned: [], wanted: [], missing: [] };
   return Array.from({ length: 7 }, (_, i) => ({ key: `hueco-${i}`, s: { id: null, title: "", look: {}, covers: {}, volumes: [], summary }, n: 1, state: "falta", ghost: true, label: "Añadir la primera serie" }));
 }
 

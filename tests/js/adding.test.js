@@ -8,7 +8,7 @@ import { ghosts } from "../../web/js/books.js";
 globalThis.document = { documentElement: { dataset: {} } };
 const found = (over = {}) => ({ id: "00000000-0000-4000-8000-000000000001", title: "Luna <b>", original: "月", author: "Sol", year: 2001, lang: "ja", file: "a.jpg", series_id: null, ...over });
 const text = value => String(value);
-const serie = (id, title, owned = [], wanted = []) => ({ id, title, alt: [], author: "", original: "", covers: {}, volumes: [], summary: { owned, wanted, gaps: [] } });
+const serie = (id, title, owned = [], wanted = []) => ({ id, title, alt: [], author: "", original: "", covers: {}, volumes: [], summary: { owned, wanted, missing: [] } });
 const mine = [serie(1, "Luna", [1, 2, 3], [5]), serie(2, "Luna roja", [1]), serie(3, "Akira", [1, 2])];
 const ask = (query, over = {}) => { const { body, remote } = adding.local({ text: query, picked: null, other: false, ...over }, mine); return { page: text(body), remote }; };
 
