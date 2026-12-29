@@ -199,3 +199,9 @@ def test_la_salud_no_repasa_la_coleccion(tmp_path, api):
     assert "/api/salud" in (ROOT / "Dockerfile").read_text()
     (tmp_path / "mangado.db").write_bytes(b"esto no es una base de datos")
     assert api.get("/api/salud").status_code == 503
+
+
+def test_el_estante_va_por_orden_alfabetico_tambien_con_tildes(api):
+    for title in ("Verano", "Órbita", "Nana", "ángel", "¿Quién es?", "20th Century Boys", "ナナ"):
+        new(api, title)
+    assert [s["title"] for s in api.get("/api/estado").json()["series"]] == ["20th Century Boys", "ángel", "Nana", "Órbita", "¿Quién es?", "Verano", "ナナ"]

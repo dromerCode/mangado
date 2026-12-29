@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+from . import core
 from .storage_paths import database, directory, private_file
 
 log = logging.getLogger("uvicorn.error")
@@ -101,9 +102,10 @@ def collection(db) -> list[dict]:
     volumes: dict[int, list] = {}
     for row in db.execute("SELECT series_id, number, owned, wanted, isbn FROM volumes ORDER BY number"):
         volumes.setdefault(row["series_id"], []).append({k: row[k] for k in row.keys() if k != "series_id"})
-    return [{**dict(row), "alt": json.loads(row["alt"]), "volumes": volumes.get(row["id"], [])} for row in db.execute(
+    rows = db.execute(
         "SELECT s.id, s.title, s.alt, s.author, s.published, s.created_at, c.last FROM series s "
-        "LEFT JOIN cover_sources c ON c.series_id = s.id WHERE s.deleted_at IS NULL ORDER BY s.title COLLATE NOCASE")]
+        "LEFT JOIN cover_sources c ON c.series_id = s.id WHERE s.deleted_at IS NULL ORDER BY s.id")
+    return [{**dict(row), "alt": json.loads(row["alt"]), "volumes": volumes.get(row["id"], [])} for row in sorted(rows, key=lambda r: core.shelf_order(r["title"]))]
 
 
 # estado: owned, wanted

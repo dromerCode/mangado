@@ -7,10 +7,19 @@ import unicodedata
 MAX_NUMBER = 999
 
 
+def plain(text: str) -> str:
+    """Sin acentos ni mayúsculas, en cualquier alfabeto. Recompuesto al final: «ガ» y «カ» son letras distintas."""
+    return unicodedata.normalize("NFC", re.sub(r"[\u0300-\u036f]", "", unicodedata.normalize("NFKD", text.lower())))
+
+
 def squash(text: str) -> str:
-    """Sin acentos, mayúsculas, espacios ni signos, en cualquier alfabeto: para saber si dos títulos son el mismo."""
-    plain = re.sub(r"[\u0300-\u036f]", "", unicodedata.normalize("NFKD", text.lower()))
-    return re.sub(r"[\W_]", "", unicodedata.normalize("NFC", plain))  # recompuesto: «ガ» y «カ» son letras distintas
+    """Además, sin espacios ni signos: para saber si dos títulos son el mismo."""
+    return re.sub(r"[\W_]", "", plain(text))
+
+
+def shelf_order(title: str) -> str:
+    """Para ordenar: «Órbita» va con la O y «¿Quién…?», con la Q."""
+    return re.sub(r"^[\W_]+", "", plain(title))
 
 
 def parse_numbers(text: str) -> list[int]:
