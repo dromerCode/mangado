@@ -314,7 +314,6 @@ class Covers:
         while not self._stopping:
             self._call.wait(EVERY)
             self._working = True
-            self._call.clear()
             try:
                 self.round()
             except Exception:  # el hilo no se muere por una serie rara
@@ -323,33 +322,39 @@ class Covers:
                 self._working = False
 
     def round(self) -> int:
-        """Una pasada por toda la colección. Devuelve cuántas portadas nuevas hay."""
+        """Una pasada por toda la colección: lo tuyo de todas las series y después lo que falta. Devuelve cuántas portadas nuevas hay."""
         if not self.source:
             return 0
+        self._call.clear()
         self._forget_lost()
         with self.store.open() as db:
             library = st.collection(db)
-        added = 0
+        added, known = 0, {}  # qué portadas hay de cada serie, para no preguntarlo en las dos vueltas
         try:
-            for series in library:
-                if self._stopping:
-                    break
-                added += self._series(series)
+            for rest in (False, True):
+                for series in library:
+                    if self._enough(rest):
+                        return added
+                    added += self._series(series, known, rest)
         except SourceError as error:
             log.warning("Portadas sin terminar: %s", error)
         return added
+
+    def _enough(self, rest: bool) -> bool:
+        """Lo que falta puede esperar: si acabas de apuntar algo, se deja a medias y se empieza por lo tuyo."""
+        return self._stopping or (rest and self._call.is_set())
 
     def _row(self, series_id: int) -> dict | None:
         with self.store.open() as db:
             row = db.execute("SELECT * FROM cover_sources WHERE series_id=?", (series_id,)).fetchone()
         return dict(row) if row else None
 
-    def _series(self, series: dict) -> int:
+    def _series(self, series: dict, known: dict, rest: bool) -> int:
         row, query = self._row(series["id"]), query_of(series)
         if not row or (not row["manual"] and (row["query"] != query or (row["state"] == "dudosa" and not fresh(row)))):
             self._identify(series, query)
             row = self._row(series["id"])
-        return self._download(series, row) if row["state"] == "lista" else 0
+        return self._download(series, row, known, rest) if row["state"] == "lista" else 0
 
     def _identify(self, series: dict, query: str) -> None:
         found, _ = self._find(series)
@@ -385,17 +390,19 @@ class Covers:
         db.execute("INSERT OR REPLACE INTO cover_sources (series_id, source_id, original, origin_lang, state, manual, query) "
                    "VALUES (?,?,?,?,?,?,?)", (series_id, source_id, original, origin, state, manual, query))
 
-    def _download(self, series: dict, row: dict) -> int:
+    def _download(self, series: dict, row: dict, known: dict, rest: bool) -> int:
         def due() -> set[int]:
             summary = core.summarize(series)
-            return {n for numbers in summary.values() for n in numbers}
+            return {*summary["owned"], *summary["wanted"], *(summary["missing"] if rest else ())}
         recent = fresh(row)
         absent = set(json.loads(row["absent"])) if recent else set()
         with self.store.open() as db:
             have = {r[0] for r in db.execute("SELECT number FROM covers WHERE series_id=? AND own=0", (series["id"],))}
         if recent and row["last"] is not None and not due() - have - absent:
             return 0
-        volumes = self.source.volumes(row["source_id"])
+        if row["source_id"] not in known:
+            known[row["source_id"]] = self.source.volumes(row["source_id"])
+        volumes = known[row["source_id"]]
         series["last"] = min(max(volumes, default=0), core.MAX_NUMBER)
         with self.store.open() as db:
             db.execute("UPDATE cover_sources SET last=? WHERE series_id=? AND source_id=?", (series["last"], series["id"], row["source_id"]))
@@ -406,9 +413,9 @@ class Covers:
             with self.store.open() as db:
                 db.execute("DELETE FROM covers WHERE series_id=? AND own=0", (series["id"],))
                 db.execute("UPDATE cover_sources SET lang=? WHERE series_id=? AND source_id=?", (lang, series["id"], row["source_id"]))
-        added, absent = 0, set()
-        for n in sorted(wanted - have, key=lambda n: (n not in owned, n)):
-            if self._stopping:
+        added = 0
+        for n in sorted(wanted - have - absent, key=lambda n: (n not in owned, n)):
+            if self._enough(rest):
                 return added
             file = volumes.get(n, {}).get(lang) or volumes.get(n, {}).get(row["origin_lang"])  # los tuyos están todos en `lang`; los demás, como los haya
             image = decode(self.source.image(row["source_id"], file)) if file and FILE.fullmatch(file) else None

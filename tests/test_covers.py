@@ -215,6 +215,40 @@ def test_baja_los_que_tienes_y_los_que_quieres(api, web):
     assert Image.open(io.BytesIO(image.content)).format == "WEBP"
 
 
+def test_primero_lo_tuyo_de_todas_las_series_y_luego_lo_que_falta(api, web):
+    upto(web, 5)
+    add(api, numbers="2")
+    add(api, "Nana", "Ai Yazawa", "1-2")
+    assert pull(api) == 5 + 21
+    order = [(c[1] == source_id("Nana"), c[2]) for c in asked(web, "image")]
+    assert order[:3] == [(False, "2.jpg"), (True, "1.jpg"), (True, "2.jpg")]
+    assert len(asked(web, "volumes")) == 2  # las dos vueltas, con una sola pregunta por serie
+
+
+def test_lo_que_apuntas_se_adelanta_a_lo_que_falta_de_otra(api, web):
+    upto(web, 9)
+    add(api, numbers="1")
+    image = web.image
+
+    def slow(source, file, size=512):
+        if file == "3.jpg" and len(asked(web, "image")) == 2:  # va por la segunda de las que faltan
+            add(api, "Nana", "Ai Yazawa", "7")
+        return image(source, file, size)
+    web.image = slow
+    assert pull(api) == 3
+    web.calls.clear()
+    assert pull(api) == 6 + 21
+    assert asked(web, "image")[0][1:3] == (source_id("Nana"), "7.jpg")
+
+
+def test_una_portada_rota_se_pide_una_vez(api, web):
+    upto(web, 2)
+    web.broken.add("1.jpg")
+    add(api, numbers="1")
+    assert pull(api) == 1
+    assert [c[2] for c in asked(web, "image")] == ["1.jpg", "2.jpg"]
+
+
 def test_no_vuelve_a_pedir_y_luego_solo_lo_nuevo(api, web):
     upto(web, 2)
     sid = add(api, numbers="1-2")
