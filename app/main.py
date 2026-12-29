@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MAX_PHOTO = 25 * 1024 * 1024
 MAX_PIXELS = 110_000_000  # un móvil de 108 Mpx; más es una bomba de memoria
 MAX_WHOLE = cv.MAX_PIXELS  # lo que no es JPEG hay que abrirlo entero, y una de 108 Mpx tira el contenedor
+MAX_PROGRESSIVE = 50_000_000  # un JPEG progresivo reserva la imagen entera aunque se abra reducido
 MAX_IMPORT = 20 * 1024 * 1024
 CATALOG = [{"title": t, "alt": a, "author": w} for t, a, w in json.loads((ROOT / "app/catalog.json").read_text("utf-8"))]
 
@@ -384,7 +385,8 @@ def create_app(folder: Path, keep: int = KEEP, hosts=(), covers=None, books=None
                 fail("El tipo indicado no coincide con la foto", 415)
             if image.format != "MPO" and getattr(image, "is_animated", False):
                 fail("Elige una foto fija")
-            fits = image.width * image.height <= MAX_PIXELS  # se mira antes de descomprimir
+            most = MAX_PROGRESSIVE if image.info.get("progressive") else MAX_PIXELS
+            fits = image.width * image.height <= most  # se mira antes de descomprimir
             image.draft("RGB", (max(cv.SIZE), max(cv.SIZE)))  # un JPEG grande se abre ya reducido; los demás formatos no saben
             fits = fits and image.width * image.height <= MAX_WHOLE  # lo que se va a descomprimir de verdad
             if fits:
@@ -394,7 +396,7 @@ def create_app(folder: Path, keep: int = KEEP, hosts=(), covers=None, books=None
         except Exception:  # un archivo roto a propósito puede hacer saltar casi cualquier cosa
             fail("Eso no parece una foto que pueda abrir (JPG, PNG o WebP)")
         if not fits:
-            fail("La foto es enorme (máximo 110 megapíxeles en JPG y 20 en los demás)", 413)
+            fail("La foto es enorme. Prueba con una de menos de 20 megapíxeles", 413)
         image.info.clear()  # Pillow volvería a escribir el comentario del original; aquí solo se guardan píxeles
         return image
 

@@ -124,6 +124,17 @@ def test_jpeg_that_cannot_be_shrunk_is_like_the_rest(tmp_path, monkeypatch):
         assert r.status_code == 413 and "enorme" in r.text
 
 
+def test_progressive_jpeg_has_its_own_limit(tmp_path, monkeypatch):
+    """Aunque se abra reducido, uno progresivo guarda en memoria la imagen entera hasta el final."""
+    monkeypatch.setattr(main, "MAX_PROGRESSIVE", 2400 * 1600 - 1, raising=False)
+    with client(tmp_path) as api:
+        note(api, "Akira")
+        for progressive, code in ((False, 201), (True, 413)):
+            raw = io.BytesIO()
+            Image.new("RGB", (2400, 1600), "white").save(raw, "JPEG", progressive=progressive)
+            assert send(api, {"foto": ("a.jpg", raw.getvalue(), "image/jpeg")}).status_code == code
+
+
 def test_photos_one_at_a_time(tmp_path, monkeypatch):
     """Varias grandes a la vez sumarían más memoria de la que tiene el contenedor."""
     busy, most, prepare = [], [], main.cv.prepare
