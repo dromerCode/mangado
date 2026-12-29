@@ -1,27 +1,33 @@
 # MangaDõ
 
-Una respuesta rápida a dos preguntas: qué manga tengo y qué manga quiero.
+[![Pruebas](https://github.com/dromerCode/mangado/actions/workflows/pruebas.yml/badge.svg)](https://github.com/dromerCode/mangado/actions/workflows/pruebas.yml)
 
-| Tengo | ¿Lo tengo? | Quiero | Serie |
+Estás en la tienda, ves el tomo 7 y no te acuerdas de si lo tienes. MangaDõ responde a eso: **qué manga tengo y qué manga quiero**.
+Nada más: ni notas, ni lecturas, ni redes. Se monta en tu casa y la lista es tuya.
+
+![Un paseo por la estantería](docs/capturas/mangado.gif)
+
+| Tengo | ¿Lo tengo? | Una serie | Quiero |
 |---|---|---|---|
-| ![](docs/capturas/01-tengo.png) | ![](docs/capturas/06-no-lo-tienes.png) | ![](docs/capturas/02-quiero.png) | ![](docs/capturas/04-serie.png) |
+| ![](docs/capturas/tengo.jpg) | ![](docs/capturas/lo-tengo.jpg) | ![](docs/capturas/serie.jpg) | ![](docs/capturas/quiero.jpg) |
 
-- **Tengo**: la estantería, con las portadas. En el PC, en 3D.
-- **＋**: escanea códigos de barras o escribe «Frieren 5» o «Frieren 1-12». Dice al momento si lo tienes y, si no, lo apuntas
-  en Tengo o en Quiero. Vale igual en casa y en la tienda.
+<sub>Los mangas de las capturas no existen: las portadas están dibujadas para esto, en `tests/muestra/`.</sub>
+
+- **Tengo**: tu estantería, con sus portadas. En el PC, en 3D.
+- **＋**: escanea el código de barras con el móvil o escribe «Frieren 5». Dice al momento si lo tienes y, si no, lo apuntas en
+  Tengo o en Quiero. Con «Frieren 1-12» entran todos de golpe.
+- **Cada serie**: tus tomos y, en gris, los que te faltan.
 - **Quiero**: solo lo que marcas tú. Nada entra solo.
-- **Cada serie** enseña también los tomos que te faltan, en gris, con «Lo quiero» en cada uno y «Los quiero todos». Cuántos hay lo dice
-  MangaDex y son los de Japón: si tu edición tiene otros, está **Editar → ¿Cuántos tomos hay?**. En las que juntan varios en uno
-  (Maximum, Kanzenban…) solo salen los huecos hasta que lo escribas.
-- **Ajustes**: luz, descargar o recuperar la lista y copia.
+- **En el móvil** se instala como una app y, sin cobertura, puedes seguir mirando si tienes un tomo.
+- **Un gato** que hace compañía.
 
-Sin cuentas y sin contraseña: no la saques de tu red. [Instalarla en el móvil](docs/pwa.md)
+## Ponerla en marcha
 
-## Arrancar
-
-Con [Docker](https://docs.docker.com/get-docker/), en la carpeta del proyecto:
+Con [Docker](https://docs.docker.com/get-docker/):
 
 ```bash
+git clone https://github.com/dromerCode/mangado.git
+cd mangado
 docker compose up -d        # http://localhost:9480
 ```
 
@@ -29,12 +35,13 @@ O sin él, con [uv](https://docs.astral.sh/uv/): `./arrancar.sh`.
 
 ### Usarla desde el móvil
 
-De serie solo se abre en el equipo donde está puesta. Para la cámara y para instalarla en el móvil el navegador pide HTTPS, así que hay que
-ponerle delante algo que lo dé, y que solo deje entrar a los tuyos: no hay contraseña. Con [Tailscale](https://tailscale.com):
+De serie solo se abre en el equipo donde está puesta. **No tiene cuentas ni contraseña: no la saques a Internet.** Para la cámara y para
+instalarla en el móvil, el navegador pide HTTPS, así que hay que ponerle delante algo que lo dé y que solo deje entrar a los tuyos.
+Con [Tailscale](https://tailscale.com):
 
 1. Pon el nombre de tu equipo en `mangado.env`: `MANGADO_ALLOWED_HOSTS=casa.tu-red.ts.net`
 2. `docker compose up -d` y `tailscale serve --bg 9480`
-3. Abre `https://casa.tu-red.ts.net` en el móvil
+3. Abre `https://casa.tu-red.ts.net` en el móvil e [instálala](docs/pwa.md)
 
 Vale igual cualquier otro proxy que apunte a `127.0.0.1:9480`.
 
@@ -49,15 +56,19 @@ si pones una carpeta tuya, que sea solo para MangaDõ y del usuario 1000.
 | `MANGADO_DATA` | `data/` | Base de datos (`mangado.db`), portadas y copias |
 | `MANGADO_PORTADAS` | `1` | `0` para no pedir nada a MangaDex |
 | `MANGADO_LIBROS` | `1` | `0` para no preguntar fuera por los códigos de barras |
+| `MANGADO_TODOSTUSLIBROS` | `0` | `1` para preguntar también a TodosTusLibros por los que no conozcan los otros |
 | `MANGADO_COPIAS` | `14` | Cuántos días con cambios se guardan |
 | `MANGADO_ALLOWED_HOSTS` | vacío | Otros nombres admitidos, separados por comas |
 
-## Qué sale a Internet
+## De dónde salen los datos
 
-- La imagen de la cámara se lee en el navegador. Solo sale el ISBN, a [Open Library](https://openlibrary.org) y a la
-  [Biblioteca Nacional](https://catalogo.bne.es) y, solo si no lo saben, a [TodosTusLibros](https://www.todostuslibros.com). El tomo que no conozcan lo escribes una vez y se queda con su código.
-- Las portadas vienen de [MangaDex](https://mangadex.org), que recibe títulos, nunca qué tomos tienes. Si se equivoca o no
-  la encuentra, está **Editar → Elegir portadas**, donde se puede buscar por otro nombre; en cada tomo puedes poner tu foto.
+- **Portadas y cuántos tomos hay**: [MangaDex](https://mangadex.org). Recibe el título, nunca qué tomos tienes. Son los tomos de Japón: si tu
+  edición tiene otros, está **Editar → ¿Cuántos tomos hay?**. Si se equivoca de serie, **Editar → Elegir portadas**; y en cada tomo puedes poner tu foto.
+- **Códigos de barras**: [Open Library](https://openlibrary.org) y la [Biblioteca Nacional de España](https://www.bne.es). La imagen de la
+  cámara se lee en tu móvil y solo sale el ISBN. El tomo que no conozcan lo escribes una vez y se queda con su código.
+- Si lo enciendes, también [TodosTusLibros](https://www.todostuslibros.com), la web de las librerías españolas, que acierta más con lo recién salido.
+
+MangaDõ no tiene nada que ver con ninguno de ellos. Gracias a todos.
 
 ## Copias
 
@@ -73,21 +84,11 @@ docker compose start
 
 Llevan la lista, no las fotos: esas están en `MANGADO_DATA/portadas/propias/`.
 
-El archivo de **Ajustes → Descargarla** solo se recupera con la lista vacía. Los de antes de la versión simple no valen; las bases de
-datos sí: se abren tal cual y lo que ya no se usa (precios, lecturas, préstamos) se queda dentro sin tocar.
+El archivo de **Ajustes → Descargarla** solo se recupera con la lista vacía.
 
-## Pruebas
+## Por dentro
 
-```bash
-.venv/bin/python -m pytest -q      # servidor
-node --test tests/js/              # interfaz
-./tests/e2e.sh                     # recorrido en un navegador; rehace las capturas
-./tests/escaner.sh                 # la cámara, con una de mentira
-node tests/large.mjs               # 300 series y 7.000 tomos
-```
-
-Las tres últimas usan Playwright. Si no está en el proyecto, indica dónde con `PLAYWRIGHT_FROM` y, si hace falta, `CHROMIUM` y
-`CHROMIUM_COMPLETO` (el escáner necesita el completo).
+FastAPI y SQLite en el servidor; en el navegador, JavaScript sin dependencias ni compilar nada. Los libros son CSS en 3D.
 
 | Dónde | Qué |
 |---|---|
@@ -100,6 +101,16 @@ Las tres últimas usan Playwright. Si no está en el proyecto, indica dónde con
 | `web/js/views.js`, `adding.js`, `sheets.js`, `scan.js` | El HTML de cada cosa, sin tocar la página |
 | `web/js/stage.js`, `books.js`, `spine.js`, `cat.js` | Los libros en 3D, los lomos dibujados y el gato |
 
+```bash
+uv sync && npm ci && npx playwright install chromium    # npm es solo para las pruebas
+.venv/bin/python -m pytest -q                           # servidor
+node --test "tests/js/*.test.js"                        # interfaz
+./tests/e2e.sh                                          # recorrido en un navegador
+./tests/escaner.sh                                      # la cámara, con una de mentira
+node tests/large.mjs                                    # 300 series y 7.000 tomos
+./tests/capturas.sh                                     # rehace las capturas de arriba (con ffmpeg)
+```
+
 ## Licencia
 
-[MIT](LICENSE). Las letras tienen la suya, en `web/fonts/`. Las portadas son de sus autores y no van en este repositorio.
+[MIT](LICENSE). Las letras tienen la suya, en `web/fonts/`. Las portadas que baja son de sus autores y no van en este repositorio.

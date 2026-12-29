@@ -21,10 +21,10 @@ DEMO = [("Frieren", "Kanehito Yamada y Tsukasa Abe", "1-8, 10", "12"), ("Chainsa
 LAST = [12, 17, 12, 6, 13, 22, 9, 21, 20, 4, 16]  # cuántos hay de cada una
 
 
-def fill(url: str) -> None:
+def fill(url: str, demo=DEMO) -> None:
     """Mete la muestra en un MangaDõ vacío:  python -m tests.tools.fake_covers http://127.0.0.1:9602"""
     for place, state in ((2, "tengo"), (3, "quiero")):
-        items = [{"title": d[0], "author": d[1], "numbers": d[place]} for d in DEMO if d[place]]
+        items = [{"title": d[0], "author": d[1], "numbers": d[place]} for d in demo if d[place]]
         body = json.dumps({"state": state, "items": items}).encode()
         urllib.request.urlopen(urllib.request.Request(f"{url}/api/apuntar", body, {"Content-Type": "application/json"})).read()
 

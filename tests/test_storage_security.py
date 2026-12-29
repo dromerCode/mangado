@@ -1,4 +1,5 @@
 """Pruebas locales. Todos los ficheros, incluidos los de control, se crean en tmp_path."""
+import os
 import io
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -257,6 +258,7 @@ def test_folder_that_cannot_be_closed(tmp_path, monkeypatch, caplog):
     assert "puede abrirla más gente" in caplog.text
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="el administrador puede con cualquier carpeta")
 def test_folder_of_another_user(tmp_path, monkeypatch):
     """Ni si no deja escribir ni si deja: su dueño podría cambiarla."""
     folder = tmp_path / "data"

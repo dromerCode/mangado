@@ -24,7 +24,7 @@ jobs:
           node-version: 24
       - run: uv sync --locked
       - run: .venv/bin/python -m pytest -q
-      - run: node --test tests/js/
+      - run: node --test "tests/js/*.test.js"
 
   navegador:
     name: Recorridos en el navegador
