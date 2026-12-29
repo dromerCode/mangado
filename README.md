@@ -11,7 +11,7 @@ Nada más: ni notas, ni lecturas, ni redes. Se monta en tu casa y la lista es tu
 |---|---|---|---|
 | ![](docs/capturas/tengo.jpg) | ![](docs/capturas/lo-tengo.jpg) | ![](docs/capturas/serie.jpg) | ![](docs/capturas/quiero.jpg) |
 
-<sub>Los mangas de las capturas no existen: las portadas están dibujadas para esto, en `tests/muestra/`.</sub>
+<sub>Es una colección de muestra. Las portadas son de sus autores y editoriales, y vienen de [MangaDex](https://mangadex.org).</sub>
 
 - **Tengo**: tu estantería, con sus portadas. En el PC, en 3D.
 - **＋**: escanea el código de barras con el móvil o escribe «Frieren 5». Dice al momento si lo tienes y, si no, lo apuntas en
@@ -113,4 +113,5 @@ node tests/large.mjs                                    # 300 series y 7.000 tom
 
 ## Licencia
 
-[MIT](LICENSE). Las letras tienen la suya, en `web/fonts/`. Las portadas que baja son de sus autores y no van en este repositorio.
+[MIT](LICENSE). Las letras tienen la suya, en `web/fonts/`. Las portadas, también las de las capturas, son de sus autores y editoriales:
+la licencia no las cubre.
