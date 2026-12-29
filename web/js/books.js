@@ -38,6 +38,9 @@ export function ghosts() {
   return Array.from({ length: 7 }, (_, i) => ({ key: `hueco-${i}`, s: { id: null, title: "", look: {}, covers: {}, volumes: [], summary }, n: 1, state: "falta", ghost: true, label: "Añadir la primera serie" }));
 }
 
+/** Un libro girado no queda de canto del todo: su lomo se va un poco a la derecha del sitio que le toca. */
+const lean = (b, side) => (b.w / 2) * Math.cos((side < 0 ? TURN.left : TURN.right) * Math.PI / 180);
+
 /** Medidas de cada libro para un alto dado. `x` es su sitio en la fila de lomos, sin contar el hueco del centro. */
 export function layout(books, height, narrow) {
   const home = books[0]?.home, gap = narrow ? 4 : home ? 16 : 7;
@@ -66,7 +69,7 @@ function open(books, pos) {
 export function place(book, i, pos, x0, g) {
   const d = i - pos, near = Math.min(1, Math.abs(d)), k = near * near * (3 - 2 * near), side = Math.sign(d);
   return {
-    x: k ? book.x - x0 + side * k * (open(g.books, pos) / 2 + g.air) : 0,
+    x: k ? book.x - x0 + k * (side * (open(g.books, pos) / 2 + g.air) - lean(book, side)) : 0,
     z: between(60, -book.w / 2, k),
     turn: k ? k * (side < 0 ? TURN.left : TURN.right) : 0,
     focus: Math.max(0, 1 - k * 2.2),

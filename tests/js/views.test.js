@@ -21,6 +21,7 @@ test("Tengo cambia de forma en el móvil y cuenta lo que hay", () => {
   assert.doesNotMatch(narrow, /id="stage"/);
   assert.match(narrow, /<a class="lying[^"]*" href="#\/serie\/7"[^>]*tienes 1-2, 4, quieres 5/);
   assert.doesNotMatch(narrow, /serie\/8/);
+  assert.match(narrow, /class="many">3<small><svg[^]*<\/svg>1<\/small>/, "lo que quieres, con su corazón: un −1 parece una resta");
   for (const page of [wide, narrow]) {
     assert.match(page, /3 tomos · 1 serie</);
     assert.match(page, /href="#\/ajustes" aria-label="Ajustes"/);
@@ -80,7 +81,11 @@ test("Ajustes solo tiene luz, lista y copia", () => {
   const page = text(views.settings(state()));
   assert.equal(page.match(/<section>/g).length, 3);
   assert.match(page, /data-change="restore"/);
-  assert.doesNotMatch(text(views.settings(state(serie()))), /data-change="restore"/, "solo se recupera con la lista vacía");
+  const full = text(views.settings(state(serie())));
+  assert.doesNotMatch(full, /data-change="restore"/, "solo se recupera con la lista vacía");
+  assert.match(full, /estantería[^<]*vacía/, "y lo dice");
+  assert.match(page, /Aún no hay ninguna/);
+  assert.match(text(views.settings({ ...state(), backup: { last: "2020-01-05T09:05:24" } })), /La última, el 5 de enero de 2020 a las 9:05\./);
 });
 
 test("las listas llevan la portada pequeña", () => {

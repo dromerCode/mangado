@@ -113,10 +113,8 @@ nav .plus svg { width: 34px; padding: 5px; background: var(--ink); color: var(--
 .btn:disabled { color: var(--soft); background: var(--hole); cursor: default }
 .btn:active, .chip:active, .vol:active { transform: translateY(2px) }
 .btn[data-do=delete], .btn[data-state=nada], #sheet-error, [role=alert] { color: var(--obi) }
-.obi { margin: 20px 0; padding: 12px 14px; border-left: 5px solid; background: var(--blush); color: var(--obi); font-weight: 750 }
+.obi { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 52px; margin: 12px 0; padding: 4px 14px; border-left: 5px solid; background: var(--blush); color: var(--obi); font-weight: 750 }
 .obi.settled { color: var(--ink); background: var(--hole) }
-.obi .link { display: flex; justify-content: flex-start; margin-top: 2px }
-.obi a { display: flex; align-items: center; min-height: 44px }
 form, fieldset, .field { display: grid; min-width: 0; gap: 16px }
 fieldset { border: 0; padding: 0; gap: 10px }
 legend { padding: 0; margin-bottom: 8px }
@@ -164,7 +162,7 @@ dialog .options button { min-height: 48px }
 #view #caption .by { margin-top: 3px }
 #view #caption .how { margin-top: 5px }
 #view #caption .row { margin-top: 9px }
-#view .ticks { position: relative; overflow-x: auto; overscroll-behavior-inline: contain; justify-content: safe center; width: round(down, 100%, 44px); max-width: 792px; gap: 0; scroll-snap-type: x proximity; margin-top: 7px; scrollbar-width: thin; scrollbar-color: var(--control) transparent }
+#view .ticks { position: relative; overflow-x: auto; overscroll-behavior-inline: contain; justify-content: safe center; width: calc(round(down, 100% - 22px, 44px) + 22px); /* siempre asoma medio: se nota que sigue */ max-width: 814px; gap: 0; scroll-snap-type: x proximity; margin-top: 7px; scrollbar-width: thin; scrollbar-color: var(--control) transparent }
 #view .tick { scroll-snap-align: start; flex: 0 0 44px; height: 44px; padding: 0 2px; font-size: 15px; font-weight: 750; line-height: 26px; border-bottom: 3px solid transparent }
 #view .tick i { height: 7px; background: var(--ink); opacity: 1; transform: none; border: 0 }
 #view .tick.falta { color: var(--soft) }
@@ -174,7 +172,7 @@ dialog .options button { min-height: 48px }
 #view .tick.here { border-color: currentColor; background: var(--hole) }
 #view .tick.quieres.here { background: var(--blush) }
 [data-page=serie] .top { border-bottom: 2px solid }
-[data-page=serie] #caption + .obi { margin-top: calc(44px + var(--safe)) }
+[data-page=estante] #view #caption { padding-bottom: 16px }
 [data-page=estante] #caption:has(h1) { padding-bottom: 14px }
 [data-page=estante] #caption:has(h1) .row:last-child .link { padding: 0; border: 0; background: none; text-decoration: underline; font-size: 15px }
 [data-page=estante] #caption:has(h1) .row:last-child { margin-top: 3px; gap: 0 16px }
@@ -199,6 +197,10 @@ dialog .options button { min-height: 48px }
 .pick svg { width: 18px }
 
 /* Escribir o escanear */
+.ask-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end }
+#rescan { min-height: 54px; color: var(--ink) }
+.two:not(.asking) #rescan { display: none }
+@media (max-width: 899px) { .two.asking .scanner { display: none } }
 .finder { display: grid; margin-top: 0; gap: 10px; align-content: start; min-width: 0 }
 .query { position: relative }
 .query svg { position: absolute; top: 50%; left: 14px; transform: translateY(-50%) }
@@ -310,5 +312,6 @@ main:focus-visible { outline: 3px solid var(--ink); outline-offset: -4px }
   body[data-page=quiero] main, body[data-page=ajustes] main { max-width: 830px }
 }
 @media (min-width: 900px) {
+  #rescan { display: none }
   .two { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 52px; align-items: start }
 }

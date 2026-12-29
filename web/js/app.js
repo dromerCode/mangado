@@ -81,6 +81,7 @@ function countScans() {
   $("scan-save").hidden = !n;
   if ($("scan-save").dataset.n !== String(n)) $("scan-save").innerHTML = String(adding.both(n > 1, html`data-do="scan-ok"`));
   $("scan-save").dataset.n = n;
+  if ($("rescan")) $("rescan").innerHTML = String(adding.rescan(n));
 }
 function drawScans() {
   scan.keep(scans);
@@ -137,11 +138,14 @@ async function lookUp(isbn) {
 
 // --- escribir y apuntar -------------------------------------------------------------------------------------------
 let typing = 0;
+/** Con el móvil, escribir aparta el escáner. En pantallas anchas caben los dos (app.css). */
+const asking = (yes) => $("asking").classList.toggle("asking", yes);
 /** Pinta la respuesta mientras se escribe y, si la serie no es tuya, busca su portada. */
 function wireAdding() {
   clearTimeout(typing);
   const ask = $("q");
-  $("scanner").hidden = Boolean(asked.text) || asked.chosen !== undefined;
+  asking(Boolean(asked.text) || asked.chosen !== undefined);
+  countScans();
   if (!ask) {
     const numbers = document.querySelector("#finder [name=numbers]");
     numbers.oninput = () => { $("vols").innerHTML = String(adding.grid(numbers.value)); };
@@ -175,13 +179,13 @@ function wireAdding() {
     if (code && validISBN(code)) { // un código escrito es como uno escaneado
       ask.value = "";
       asked = nothing;
-      $("scanner").hidden = false;
+      asking(false);
       show();
       return onCode(code);
     }
-    if (text && !$("scanner").hidden) { closeCamera(); say(""); } // también si aún se estaba abriendo
+    if (text && !asked.text) { closeCamera(); say(""); } // también si aún se estaba abriendo
     asked = { ...asked, text, picked: null, other: false };
-    $("scanner").hidden = Boolean(text);
+    asking(Boolean(text));
     if (show()) typing = setTimeout(look, 500);
   };
   ask.onkeydown = (event) => { if (event.key === "Enter") { event.preventDefault(); look(); } };
@@ -400,6 +404,7 @@ const actions = {
   "cover-drop": (el) => run(() => api("DELETE", `series/${el.dataset.series}/tomos/${el.dataset.n}/portada`), "Foto quitada"),
   delete: (el) => { const s = seriesOf(el); return run(() => api("DELETE", `series/${s.id}`), `«${s.title}» borrada`, () => api("POST", `series/${s.id}/recuperar`), () => "#/"); },
   "scan-camera": () => openCamera(),
+  rescan: () => { asked = nothing; $("q").value = ""; wireAdding(); openCamera(); },
   "scan-light": async (el) => {
     const on = el.getAttribute("aria-pressed") !== "true";
     try { await camera.light(on); el.setAttribute("aria-pressed", String(on)); } catch { toast("La luz no responde"); }
@@ -502,7 +507,7 @@ document.addEventListener("keydown", (event) => {
   stage.go(Math.max(0, Math.min(stage.length - 1, to)));
 });
 
-const localActions = new Set(["tick", "skip", "close", "volume", "pick", "other", "found-pick", "found-back", "by-hand", "vol", "vol-more", "scan-camera", "scan-light", "scan-drop"]);
+const localActions = new Set(["tick", "skip", "close", "volume", "pick", "other", "found-pick", "found-back", "by-hand", "vol", "vol-more", "rescan", "scan-camera", "scan-light", "scan-drop"]);
 document.addEventListener("click", e => {
   const control = e.target.closest("[data-do], [data-change], [download], button[type=submit]");
   if (!control || !readOnly()) return;

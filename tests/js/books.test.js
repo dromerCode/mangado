@@ -57,6 +57,18 @@ test("el del centro mira de frente y los demás no se pisan", () => {
   }
 });
 
+test("el lomo de cada lado queda a la misma distancia del que miras", () => {
+  for (const narrow of [false, true]) {
+    const g = layout(volumeBooks(owned(9)), 400, narrow), x0 = centre(g.books, 4);
+    const gap = (i) => {
+      const b = g.books[i], { x, turn } = place(b, i, 4, x0, g), angle = turn * Math.PI / 180;
+      return Math.abs(x + b.w / 2 * Math.cos(angle)) - b.t / 2 * Math.abs(Math.sin(angle)) - g.books[4].w / 2; // el lomo va en el canto del libro girado
+    };
+    assert.ok(Math.abs(gap(3) - gap(5)) < 3, `${narrow}: ${gap(3)} y ${gap(5)}`);
+    assert.ok(gap(3) > 10, "y no se mete en él");
+  }
+});
+
 test("a medio camino no hay saltos", () => {
   const g = layout(volumeBooks(owned(5)), 400, false);
   const x = pos => place(g.books[2], 2, pos, centre(g.books, pos), g).x;

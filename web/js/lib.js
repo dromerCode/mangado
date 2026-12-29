@@ -50,6 +50,12 @@ export function toast(message, undo) {
   timer = setTimeout(() => box.classList.remove("on"), undo ? 7000 : 3500);
 }
 
+/** «hoy a las 18:28», «el 3 de diciembre a las 9:05». */
+export function when(iso, now = new Date()) {
+  const date = new Date(iso), day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), ago = Math.round((day(now) - day(date)) / 864e5);
+  const named = ago === 0 ? "hoy" : ago === 1 ? "ayer" : `el ${date.toLocaleDateString("es-ES", { day: "numeric", month: "long", ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }) })}`;
+  return `${named} a las ${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function ranges(numbers) {
   const runs = [];

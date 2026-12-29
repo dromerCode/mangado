@@ -76,6 +76,35 @@ const checks = {
     assert.equal(await page.getByRole("link", { name: /^yankee/ }).count(), 0, "al llegar a la estantería ya no está");
     assert.deepEqual(await page.evaluate(() => pages), []);
   },
+  async "la barra de abajo no tapa nada de lo que hay que ver"() {
+    const { id } = (await series()).find((s) => s.title === "Chainsaw Man");
+    await Promise.all([[360, 640], [390, 750], [412, 915], [1366, 633], [1280, 800], [1920, 945]].map(async ([w, h]) => {
+      const page = await open(size(w, h), `serie/${id}`), room = (selector) => page.evaluate((selector) => document.getElementById("nav").getBoundingClientRect().top - document.querySelector(selector).getBoundingClientRect().bottom, selector);
+      assert.match(await page.locator(".obi").first().innerText(), /Quieres 17/);
+      assert.ok(await room(".obi") >= 6, `${w}x${h}: el aviso de lo que quieres se ve entero (${await room(".obi")})`);
+      if (w > 700) {
+        await page.goto(`${url}/#/`);
+        await page.locator("#caption", { hasText: "Abrir serie" }).waitFor();
+        assert.ok(await room("#caption .row a") >= 10, `${w}x${h}: «Abrir serie» respira (${await room("#caption .row a")})`);
+      }
+      await page.context().close();
+    }));
+  },
+  async "buscar no esconde el escáner: en PC sigue al lado y en el móvil queda a un toque"() {
+    const desk = await open(DESK, "anadir"), spot = () => desk.locator("#q").boundingBox().then((b) => [b.x, b.y, b.width]), before = await spot();
+    await desk.fill("#q", "vinl");
+    assert.ok(await desk.locator("#scan-open").isVisible());
+    assert.deepEqual(await spot(), before, "ni mueve de sitio lo que escribes");
+    const page = await open(PHONE, "anadir"), again = page.getByRole("button", { name: /^Escanear códigos, 1 sin guardar/ });
+    await page.fill("#q", "9780306406157"); // un código escrito es como uno escaneado
+    await page.locator(".scan").waitFor();
+    assert.equal(await page.locator("[data-do=rescan]").isVisible(), false, "con el escáner delante sobra");
+    await page.fill("#q", "vinl");
+    assert.equal(await page.locator("#scanner").isVisible(), false);
+    await again.tap();
+    await page.locator(".scan").waitFor();
+    assert.equal(await page.inputValue("#q"), "");
+  },
 };
 for (const [name, check] of Object.entries(checks)) {
   if (only && !name.includes(only)) continue;

@@ -4,6 +4,7 @@ import { cat } from "./cat.js";
 import { html, raw } from "./lib.js";
 
 const icon = (d) => raw(`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`);
+const HEART = '<path d="M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13z"/>';
 export const ICONS = {
   back: icon('<path d="M11 5l-7 7 7 7M4 12h16"/>'),
   camera: icon('<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/>'),
@@ -11,6 +12,7 @@ export const ICONS = {
   arrow: icon('<path d="M13 5l7 7-7 7M20 12H4"/>'),
   search: icon('<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>'),
   gear: icon('<path d="M3 7h9m6 0h3M3 17h3m6 0h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/>'),
+  heart: icon(HEART),
   close: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
 };
 
@@ -38,7 +40,7 @@ export const field = (label, control, hint) => html`<label class="field"><span>$
 export const tabs = {
   "": icon('<path d="M2 21h20M3 3h4v15H3zM8 6h4v12H8zM13 5l4-1 4 13-4 1zM4 7h2m4 8h1"/>'),
   anadir: icon('<path d="M12 4v16M4 12h16" stroke-width="2.7"/>'),
-  quiero: icon('<path d="M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13z"/>'),
+  quiero: icon(HEART),
 };
 
 export const heading = (title, scene) => html`<div class="ledge"><h1 tabindex="-1">${title}</h1>${cat(scene)}</div>`;

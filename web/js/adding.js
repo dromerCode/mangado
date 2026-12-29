@@ -19,7 +19,10 @@ export function grid(text, size = PAGE) {
     ${last < 999 && html`<button type="button" class="vol more" data-do="vol-more" data-size="${last + PAGE}">Más</button>`}`;
 }
 
-export const finder = (text) => html`${field("Escribe la serie y el tomo", html`<span class="query">${ICONS.search}<input id="q" type="search" value="${text}" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Frieren 5"></span>`)}
+/** Mientras buscas en el móvil el escáner se aparta, pero queda este botón, con cuántos llevas sin guardar. */
+export const rescan = (left) => html`${ICONS.bars}<span class="hidden">Escanear códigos${left > 0 && `, ${left} sin guardar`}</span>${left > 0 && html`<span aria-hidden="true">${left}</span>`}`;
+export const finder = (text) => html`<div class="ask-row">${field("Escribe la serie y el tomo", html`<span class="query">${ICONS.search}<input id="q" type="search" value="${text}" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Frieren 5"></span>`)}
+    <button type="button" class="btn" id="rescan" data-do="rescan">${rescan(0)}</button></div>
   <div id="verdict" role="status"></div><p class="soft" id="q-status" role="status"></p><div id="finds"></div>`;
 
 /** Los dos botones que apuntan algo. */

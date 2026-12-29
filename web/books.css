@@ -35,16 +35,16 @@
 /* Discontinuo: no lo tienes. En rojo, lo quieres. */
 .book.falta:not(.home) { --rim: var(--soft) }
 .book.quieres:not(.home) { --rim: var(--obi) }
-.book.falta:not(.home) :is(.pages, .back, .art, .name) { display: none }
+.book.falta:not(.home) :is(.pages, .back, .art, .name, .shade) { display: none }
 .book.falta:not(.home) .front { filter: grayscale(1); opacity: calc(var(--focus) * .34) }
 .book.falta:not(.home) .front::after { background: none }
-.book.falta:not(.home) .side { background: var(--gap) !important; border: 1.5px dashed var(--rim); color: var(--rim) }
+.book.falta:not(.home) .side { background: linear-gradient(var(--gap), var(--gap)), var(--paper) !important; /* opaco, que no se cuele la portada de al lado */ border: 1.5px dashed var(--rim); color: var(--rim) }
 .book.falta:not(.home) .side::after { display: none }
 .book.falta:not(.home) .count { background: none }
 .book.falta:not(.home) .edge { display: block; border-color: var(--rim) }
 
 .book.ghost { cursor: pointer }
-.book.ghost:not(.home) :is(.front, .shade) { display: none }
+.book.ghost:not(.home) .front { display: none }
 .book.ghost:not(.home) .edge { display: grid; place-items: center; background: var(--gap); color: var(--obi); font: 500 calc(var(--w) * .34)/1 var(--ui) }
 
 /* ---- pie ---- */
@@ -76,7 +76,8 @@
 .lying .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(255 255 255 / .34), transparent 14%, transparent 68%, rgb(0 0 0 / .55)) }
 .lying .name { position: absolute; inset: 0 auto 0 0; display: flex; align-items: center; max-width: calc(100% - 96px); padding: 0 16px 2px 14px; background: var(--bg); font: 400 var(--title)/1.05 var(--font), var(--ui); overflow: hidden }
 .lying .many { position: absolute; inset: 0 0 0 auto; display: grid; place-content: center; min-width: 54px; padding: 0 8px; background: #17151B; color: #fff; text-align: center; font-weight: 700; font-size: 19px; line-height: 1.05 }
-.lying .many small { font-size: 12px; color: #FF6A90 }
+.lying .many small { display: flex; align-items: center; justify-content: center; gap: 3px; margin-top: 3px; font-size: 13px; color: #FF6A90 }
+.lying .many svg { width: 11px; fill: currentColor; stroke: none }
 
 /* ---- mientras se coloca ---- */
 #placing { display: none; position: fixed; inset: 44% 0 auto; text-align: center; font-weight: 700; color: var(--soft); pointer-events: none; animation: appear .3s .4s backwards }
@@ -96,9 +97,9 @@ body.placing #caption { opacity: 0; pointer-events: none }
 
 /* ---- páginas con carrusel ---- */
 body[data-page=estante] main { max-width: none; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: calc(64px + env(safe-area-inset-bottom)) }
-body[data-page=estante] nav { background: none; border-color: transparent }
 body[data-page=estante] .stage { margin: 0 calc(var(--gutter) * -1) }
-body[data-page=serie] .stage { height: clamp(270px, calc(100dvh - 366px), 620px); width: 100vw; margin-left: calc(50% - 50vw) }
+/* Lo que sobra bajo el pie es para el aviso de lo que quieres o te falta, que se vea entero sobre la barra. */
+body[data-page=serie] .stage { height: clamp(200px, calc(100dvh - 430px - env(safe-area-inset-bottom)), 620px); width: 100vw; margin-left: calc(50% - 50vw) }
 body[data-page=serie] .top { width: calc(100vw - 2 * var(--gutter)); margin-left: calc(50% - 50vw + var(--gutter)) }
 body[data-page=pila] main { padding-bottom: calc(90px + env(safe-area-inset-bottom)) }
 .options { display: grid; gap: 4px }

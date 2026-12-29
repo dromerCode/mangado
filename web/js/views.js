@@ -1,5 +1,5 @@
 // Las pantallas. Cada una recibe el estado y devuelve HTML; no guardan nada.
-import { html, plural, ranges, raw, short } from "./lib.js";
+import { html, plural, ranges, raw, short, when } from "./lib.js";
 import { look, seriesBooks, titleSize, volumeBooks } from "./books.js";
 import { both, finder, form } from "./adding.js";
 import { cat } from "./cat.js";
@@ -35,7 +35,7 @@ const pile = (state) => html`<div class="pile">${seriesBooks(state).map(({ s, n,
   const face = look(s, n), { owned, wanted } = s.summary;
   return html`<a class="lying" href="#/serie/${s.id}" aria-label="${label}" style="--k:${Math.min(i, 14)};--bg:${face.bg};--on:${face.ink};--font:'${raw(FONTS[face.font])}';--title:${Math.max(12, Math.min(25, titleSize(s.title, face.font, 42, 390))).toFixed(1)}px">
       <span class="art">${face.image && html`<img src="${face.image}" alt="" loading="lazy">`}</span><span class="name">${s.title}</span>
-      <span class="many">${owned.length}${wanted.length > 0 && html`<small>−${wanted.length}</small>`}</span></a>`;
+      <span class="many">${owned.length}${wanted.length > 0 && html`<small>${ICONS.heart}${wanted.length}</small>`}</span></a>`;
 })}</div>`;
 
 /** Lo que se lee bajo los huecos cuando aún no hay nada. */
@@ -89,7 +89,7 @@ export function want(state) {
 
 /** Saber si lo tengo y apuntarlo: con la cámara o escribiendo. */
 export const add = (state, { text = "", numbers = [], title = "", chosen } = {}) => html`${top("")}${heading("¿Lo tengo?", "escanear")}
-  <div class="two"><section class="scanner" id="scanner">
+  <div class="two" id="asking"><section class="scanner" id="scanner">
       ${scanGuide}
       <div class="eye" id="eye" hidden><video id="video" playsinline muted aria-label="Lo que ve la cámara"></video><i aria-hidden="true"></i></div>
       <div id="scan-says" role="status"></div>
@@ -106,7 +106,8 @@ export function settings(state) {
   return html`<header class="top">${back}</header>${heading("Ajustes", "ajustes")}
     <section><label class="field">Luz<select data-change="theme">${[["", "Como el sistema"], ["claro", "Claro"], ["noche", "Noche"]].map(([v, t]) => html`<option value="${v}" ${raw(v === theme ? "selected" : "")}>${t}</option>`)}</select></label></section>
     <section><h2>Tu lista</h2><p class="row"><a class="btn" href="/api/exportar" download>Descargarla</a>
-      ${!state.series.length && html`<label class="btn">Recuperarla de un archivo<input type="file" class="hidden" accept=".json,application/json" data-change="restore"></label>`}</p></section>
-    <section><h2>Copia</h2><p class="soft">Se hace sola cada día que cambias algo. Última: ${backup.last?.replace("T", " ") || "aún ninguna"}.</p>
+      ${!state.series.length && html`<label class="btn">Recuperarla de un archivo<input type="file" class="hidden" accept=".json,application/json" data-change="restore"></label>`}</p>
+      ${state.series.length > 0 && html`<p class="soft">Para recuperar una que hayas guardado, la estantería tiene que estar vacía.</p>`}</section>
+    <section><h2>Copia</h2><p class="soft">Se hace sola cada día que cambias algo. ${backup.last ? `La última, ${when(backup.last)}` : "Aún no hay ninguna"}.</p>
       ${backup.error && html`<p role="alert">${backup.error}</p>`}<p><button class="btn" data-do="backup-now">Hacer una ahora</button></p></section>`;
 }

@@ -49,7 +49,7 @@ export function mount(root, list, { start = 0, enter = true, onMove = () => {}, 
   const clamp = (n) => Math.max(0, Math.min(books.length - 1, n));
 
   function measure() {
-    const height = Math.round(Math.max(170, Math.min(520, root.clientHeight * .78)));
+    const height = Math.round(Math.max(170, Math.min(520, root.clientHeight * (NARROW.matches ? .86 : .78))));
     g = layout(books, height, NARROW.matches);
     root.style.setProperty("--h", `${height}px`);
     for (const [key, node] of nodes) size(node.el, g.books.find((b) => b.key === key));
