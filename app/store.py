@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 
 from .storage_paths import database, directory, private_file
 
+log = logging.getLogger("uvicorn.error")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS series (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '[]', author TEXT NOT NULL DEFAULT '',
@@ -39,8 +42,7 @@ class Store:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
         directory(self.folder, create=True)
-        if self.folder.stat().st_mode & 0o077:
-            raise OSError("Usa una carpeta de datos privada con permisos 0700")
+        self._close()
         copies = self.folder / "copias"
         directory(copies)
         if copies.exists():
@@ -64,6 +66,19 @@ class Store:
                 db.execute("ALTER TABLE volumes ADD COLUMN wanted INTEGER NOT NULL DEFAULT 0")
                 if "demo" in {row["name"] for row in db.execute("PRAGMA table_info(series)")}:
                     db.execute("UPDATE series SET deleted_at=? WHERE demo=1 AND deleted_at IS NULL", (now(),))  # el ejemplo no es tuyo
+
+    def _close(self) -> None:
+        """La carpeta de la colección es solo de quien la arranca. Si la has hecho tú con mkdir, se cierra aquí."""
+        if not os.access(self.folder, os.R_OK | os.W_OK | os.X_OK):
+            raise SystemExit(f"No puedo escribir en {self.folder}. Tiene que ser del usuario {os.getuid()}: sudo chown {os.getuid()} {self.folder}")
+        if not self.folder.stat().st_mode & 0o077:
+            return
+        if any(self.folder.iterdir()) and not (self.folder / "mangado.db").exists():  # cerrarla dejaría fuera a quien la use
+            raise SystemExit(f"{self.folder} ya tiene otras cosas dentro. Usa una carpeta solo para MangaDõ")
+        with suppress(PermissionError):
+            self.folder.chmod(0o700)
+        if self.folder.stat().st_mode & 0o077:  # discos de Windows o de red, que no guardan permisos
+            log.warning("%s puede abrirla más gente de este equipo", self.folder)
 
     @contextmanager
     def open(self):

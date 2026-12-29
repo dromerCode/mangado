@@ -141,10 +141,7 @@ class MangaDex:
             raise ValueError("Identificador de MangaDex no válido")
 
 
-def key(text: str) -> str:
-    """Como squash, pero sin perder los títulos en japonés."""
-    plain = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
-    return re.sub(r"[\W_]", "", plain)
+key = core.squash
 
 
 def _words(text: str) -> set[str]:

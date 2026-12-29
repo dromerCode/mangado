@@ -59,7 +59,7 @@ export function ranges(numbers) {
 /** «1-3, 5» → [1, 2, 3, 5]. Lo que no se entiende se salta: la última palabra la tiene el servidor. */
 export function numbersIn(text) {
   const out = new Set();
-  for (const part of text.replace(/\s*-\s*/g, "-").split(/[,;\s]+/)) {
+  for (const part of text.replace(/\s*[-–—]\s*/g, "-").split(/[,;\s]+/)) {
     const match = part.match(/^(\d{1,3})(?:-(\d{1,3}))?$/);
     if (match) for (let n = Number(match[1]), end = Number(match[2] ?? match[1]); n <= end; n++) out.add(n);
   }

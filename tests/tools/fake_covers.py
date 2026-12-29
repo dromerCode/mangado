@@ -16,8 +16,9 @@ from app.covers import Option, SourceError, key
 DEMO = [("Frieren", "Kanehito Yamada y Tsukasa Abe", "1-8, 10", "12"), ("Chainsaw Man", "Tatsuki Fujimoto", "1-12, 14-16", "17"),
         ("Witch Hat Atelier", "Kamome Shirahama", "1-12", ""), ("Akira", "Katsuhiro Otomo", "1-6", ""), ("Yotsuba", "Kiyohiko Azuma", "1-9, 13", ""),
         ("Vinland Saga", "Makoto Yukimura", "1-19", "20-22"), ("Dandadan", "Yukinobu Tatsu", "1-7, 9", ""), ("Nana", "Ai Yazawa", "1-21", ""),
-        ("Slam Dunk", "Takehiko Inoue", "", "1"), ("Mushishi", "Yuki Urushibara", "1-4", "")]
-LAST = [12, 17, 12, 6, 13, 22, 9, 21, 20, 4]  # cuántos hay de cada una
+        ("Slam Dunk", "Takehiko Inoue", "", "1"), ("Mushishi", "Yuki Urushibara", "1-4", ""),
+        ("Mob Psycho 100", "ONE", "", "")]  # esta solo sale al buscarla: el 100 es del título
+LAST = [12, 17, 12, 6, 13, 22, 9, 21, 20, 4, 16]  # cuántos hay de cada una
 
 
 def fill(url: str) -> None:

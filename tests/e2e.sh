@@ -19,4 +19,5 @@ until curl -sf "http://127.0.0.1:$port/api/estado" -o /dev/null; do sleep .3; do
 out="${CAPTURAS:-docs/capturas}"
 mkdir -p "$out"
 node tests/carga.mjs "http://127.0.0.1:$port"
+node tests/detalles.mjs "http://127.0.0.1:$port"
 node tests/e2e.mjs "http://127.0.0.1:$port" "$out" "$tmp/codigo.jpg"

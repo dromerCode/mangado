@@ -223,6 +223,49 @@ def test_json_and_headers(tmp_path, monkeypatch):
         assert not api.get("/api/estado").json()["series"]
 
 
+def test_folder_made_by_hand(tmp_path):
+    """La carpeta que hace cualquiera con mkdir: se cierra sola en vez de no arrancar."""
+    folder = tmp_path / "data"
+    folder.mkdir()
+    folder.chmod(0o755)
+    with client(folder) as api:
+        assert api.get("/api/estado").is_success
+    assert S_IMODE(folder.stat().st_mode) == 0o700
+
+
+def test_folder_with_other_things(tmp_path):
+    """Cerrar una carpeta con más cosas dentro dejaría fuera a quien la use."""
+    folder = tmp_path / "comun"
+    folder.mkdir()
+    folder.chmod(0o755)
+    (folder / "notas.txt").write_text("hola")
+    with pytest.raises(SystemExit, match="solo para MangaDõ"):
+        with client(folder):
+            pass
+    assert S_IMODE(folder.stat().st_mode) == 0o755 and [p.name for p in folder.iterdir()] == ["notas.txt"]
+
+
+def test_folder_that_cannot_be_closed(tmp_path, monkeypatch, caplog):
+    """Hay discos (de Windows, de red) que no guardan permisos: se avisa y se sigue."""
+    folder = tmp_path / "data"
+    folder.mkdir()
+    folder.chmod(0o755)
+    real = type(folder).chmod
+    monkeypatch.setattr(type(folder), "chmod", lambda self, mode, **k: None if self == folder else real(self, mode, **k))
+    with client(folder) as api:
+        assert api.get("/api/estado").is_success
+    assert "puede abrirla más gente" in caplog.text
+
+
+def test_folder_of_another_user(tmp_path, monkeypatch):
+    folder = tmp_path / "data"
+    folder.mkdir()
+    folder.chmod(0o500)
+    with pytest.raises(SystemExit, match="No puedo escribir en"):
+        with client(folder):
+            pass
+
+
 @pytest.mark.parametrize("name", ["portadas", "copias", "mangado.db", "mangado.db-wal", ".en-uso"])
 def test_storage_links(tmp_path, name):
     folder = tmp_path / "data"
@@ -236,15 +279,9 @@ def test_storage_links(tmp_path, name):
     assert target.read_bytes() == b"control"
 
 
-def test_reject_public_or_shared_folder(tmp_path):
+def test_reject_public_folder():
     with pytest.raises(ValueError):
         main.create_app(main.ROOT / "web" / "data")
-    shared = tmp_path / "shared"
-    shared.mkdir()
-    shared.chmod(0o755)
-    with pytest.raises(OSError):
-        main.create_app(shared)
-    assert not list(shared.iterdir())
 
 
 def test_cover_and_backup_isolation(tmp_path):

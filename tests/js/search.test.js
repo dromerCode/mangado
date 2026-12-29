@@ -15,6 +15,8 @@ test("encuentra por trozos, sin acentos y por el otro título", () => {
   assert.deepEqual(names("pokemon"), ["Pokémon"]);
   assert.deepEqual(names("apothecary"), ["Los diarios de la boticaria"]);
   assert.deepEqual(names("vinlandsaga"), ["Vinland Saga"]);
+  const far = [s("나 혼자만 레벨업"), s("東京喰種")];
+  assert.deepEqual(["나 혼자만", "喰種"].map((q) => search(q, far).results.length), [1, 1]);
   assert.deepEqual(names("zzz"), []);
   assert.deepEqual(names("  "), []);
 });
@@ -24,6 +26,8 @@ test("separa el tomo sin romper títulos con número", () => {
   assert.deepEqual(search("vinland 1-3, 5", all).numbers, [1, 2, 3, 5]);
   assert.deepEqual(search("mob psycho 100", all).numbers, []);
   assert.deepEqual(search("mob psycho 100 3", all).numbers, [3]);
+  assert.deepEqual(search("mob psycho 100 1", all).numbers, [1], "el 1 no es el principio del 100");
+  assert.deepEqual(search("20th century boys 2", all).numbers, [2]);
   assert.deepEqual(search("20th", all).numbers, []);
   assert.deepEqual([search("bleach 5", all).title, search("bleach", all).title], ["bleach", "bleach"]);
 });
@@ -31,6 +35,7 @@ test("separa el tomo sin romper títulos con número", () => {
 test("lee los tomos escritos de cualquier manera", () => {
   assert.deepEqual(numbersIn("1-3, 5"), [1, 2, 3, 5]);
   assert.deepEqual(numbersIn(" 7 ; 2 - 4  2"), [2, 3, 4, 7]);
+  assert.deepEqual(numbersIn("1–3, 5 — 6"), [1, 2, 3, 5, 6], "los guiones largos que pone el móvil");
   assert.deepEqual(numbersIn(""), []);
   assert.deepEqual(numbersIn("hola, 3-, -2, 5-1, 0-1"), [0, 1]);
   assert.equal(numbersIn("1-999999999").length, 0);

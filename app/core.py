@@ -8,9 +8,9 @@ MAX_NUMBER = 999
 
 
 def squash(text: str) -> str:
-    """Sin acentos, mayúsculas, espacios ni signos: para saber si dos títulos son el mismo."""
-    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z0-9]", "", plain)
+    """Sin acentos, mayúsculas, espacios ni signos, en cualquier alfabeto: para saber si dos títulos son el mismo."""
+    plain = re.sub(r"[\u0300-\u036f]", "", unicodedata.normalize("NFKD", text.lower()))
+    return re.sub(r"[\W_]", "", unicodedata.normalize("NFC", plain))  # recompuesto: «ガ» y «カ» son letras distintas
 
 
 def parse_numbers(text: str) -> list[int]:

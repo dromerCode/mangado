@@ -63,3 +63,11 @@ def test_serie_vacia_y_tomo_cero():
 @pytest.mark.parametrize("code, ok", [("9788467917599", False), ("978-0-306-40615-7", True), ("9780306406158", False), ("8412345678905", False), ("", False)])
 def test_isbn(code, ok):
     assert core.valid_isbn(code) is ok
+
+
+@pytest.mark.parametrize("a, b, same", [
+    ("Pokémon", "POKEMON!", True), ("Una voz  silenciosa", "una vozsilenciosa", True), ("東京 喰種", "東京喰種", True),
+    ("東京 2020", "大阪 2020", False), ("ガ", "カ", False), ("나 혼자만 레벨업", "나 혼자만", False), ("Akira", "Akira 2", False)])
+def test_dos_titulos_son_el_mismo_en_cualquier_alfabeto(a, b, same):
+    assert (core.squash(a) == core.squash(b)) is same
+    assert core.squash(a)

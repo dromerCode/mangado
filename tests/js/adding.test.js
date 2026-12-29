@@ -76,6 +76,14 @@ test("el formulario llega relleno con lo elegido", () => {
   assert.match(page, /value="tengo"[^]*value="quiero"/);
 });
 
+test("el número del título no es un tomo, tampoco en una serie que aún no tienes", () => {
+  const mob = found({ title: "Mob Psycho 100" });
+  assert.deepEqual(adding.asked("mob psycho 100", mob), []);
+  assert.deepEqual(adding.asked("Mob Psycho 100 3", mob), [3]);
+  assert.deepEqual(adding.asked("luna 1-3", found({ title: "Luna" })), [1, 2, 3]);
+  assert.deepEqual(adding.asked("luna 4", null), [4], "a mano, lo que hayas escrito");
+});
+
 test("si MangaDex la llama de otra forma, el título es el que has escrito", () => {
   assert.match(text(adding.form(found({ loose: true }), "El pecado de Luna", [])), /name="title"[^>]*value="El pecado de Luna"/);
 });

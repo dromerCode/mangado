@@ -59,6 +59,9 @@ export function results(options, title) {
   })}</ul>`}<p><button type="button" class="link" data-do="by-hand">Apuntar «${title}» sin portada</button></p>`;
 }
 
+/** Los tomos que has escrito, si el número no es del título de la serie que eliges. */
+export const asked = (text, chosen) => search(text, chosen ? [chosen] : []).numbers;
+
 /** `chosen` es la serie elegida, o null si se apunta sin portada. */
 export function form(chosen, title, numbers) {
   const text = ranges(numbers);

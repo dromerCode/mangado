@@ -150,7 +150,7 @@ def create_app(folder: Path, keep: int = KEEP, hosts=(), covers=None, books=None
     def snapshot(db) -> dict:
         items = st.collection(db)
         for s in items:
-            s["summary"] = core.summarize(s)
+            s["summary"], s["total"] = core.summarize(s), core.total(s)
         art.attach(db, items)
         return {"covers_busy": art.busy, "series": items, "backup": copies.status()}
 

@@ -176,3 +176,16 @@ def test_una_base_de_la_version_anterior_se_abre(tmp_path):
     with sqlite3.connect(tmp_path / "mangado.db") as db:  # lo de antes no se borra
         assert db.execute("SELECT borrower FROM loans").fetchall() == [("Ana",)]
         assert db.execute("SELECT price FROM volumes WHERE series_id=1 AND number=1").fetchone() == (9.5,)
+
+
+def test_dos_series_japonesas_con_el_mismo_numero_no_se_juntan(api):
+    a, b = new(api, "東京 2020"), new(api, "大阪 2020", "2")
+    assert a != b and [s["summary"]["owned"] for s in api.get("/api/estado").json()["series"]].count([1]) == 1
+    assert new(api, "東京2020", "3") == a
+
+
+def test_dice_cuantos_hay_solo_si_lo_sabe(api):
+    sid = new(api, numbers="1-3")
+    assert only(api)["total"] == 0
+    api.patch(f"/api/series/{sid}", json={"published": 6})
+    assert only(api)["total"] == 6

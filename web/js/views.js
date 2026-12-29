@@ -58,7 +58,8 @@ export function missing(s) {
   const { owned, wanted, missing: lack } = s.summary, one = lack.length === 1, guessed = !s.published && s.last > Math.max(0, ...owned) && lack.includes(s.last);
   return html`${wanted.length > 0 && html`<div class="obi">Quieres ${ranges(wanted)}</div>`}
     ${lack.length > 0 && html`<div class="obi settled">${one ? "Te falta el" : "Te faltan"} ${ranges(lack)}<button type="button" class="link" data-do="note" value="quiero" data-series="${s.id}" data-numbers="${ranges(lack)}">${one ? "Lo quiero" : "Los quiero todos"}</button></div>`}
-    ${owned.length > 0 && !wanted.length && !lack.length && html`<div class="obi settled">No te falta ninguno</div>`}
+    ${owned.length > 0 && !wanted.length && !lack.length && html`<div class="obi settled">${s.total ? "No te falta ninguno"
+      : html`${owned.length > 1 ? "Los tienes" : "Lo tienes"} hasta el ${owned.at(-1)}<button type="button" class="link" data-do="edit" data-series="${s.id}">¿Cuántos hay?</button>`}</div>`}
     ${s.cover_state === "dudosa" && html`<p class="soft">No encuentro sus portadas. <button type="button" class="link" data-do="covers" data-series="${s.id}">Elegirlas</button></p>`}
     ${guessed && html`<p class="soft">En Japón van ${s.last}. <button type="button" class="link" data-do="edit" data-series="${s.id}">Aquí hay otros</button></p>`}`;
 }

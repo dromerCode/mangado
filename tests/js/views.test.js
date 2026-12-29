@@ -47,7 +47,11 @@ test("el pie de cada tomo dice cómo está y qué puedes hacer", () => {
 
 test("la serie dice qué quieres y aguanta estar vacía", () => {
   assert.match(text(views.series(state(serie()), "7")), /Quieres 5[^]*Te falta el 3/);
-  assert.match(text(views.series(state(serie({ summary: { owned: [1], wanted: [], missing: [] } })), "7")), /No te falta ninguno/);
+  const whole = { summary: { owned: [1, 2, 3], wanted: [], missing: [] } };
+  assert.match(text(views.series(state(serie({ ...whole, total: 3 })), "7")), /No te falta ninguno</);
+  const unsure = text(views.series(state(serie({ ...whole, total: 0 })), "7"));
+  assert.match(unsure, /Los tienes hasta el 3[^]*data-do="edit"[^>]*>¿Cuántos hay\?/, "sin saber cuántos hay no se puede decir que estén todos");
+  assert.doesNotMatch(unsure, /No te falta ninguno/);
   assert.match(text(views.series(state(none()), "8")), /No tienes ni quieres ningún tomo[^]*data-submit="more"/);
   assert.match(text(views.series(state(), "8")), /Esa serie no está/);
 });

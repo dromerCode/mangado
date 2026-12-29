@@ -2,14 +2,14 @@
 import { numbersIn } from "./lib.js";
 
 export function plain(text) {
-  return text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\u3040-\u9fff]+/g, " ").trim();
+  return text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
 function rank(query, name) {
   const target = plain(name), tight = target.replaceAll(" ", ""), q = query.replaceAll(" ", "");
   if (target === query || tight === q) return 4;
   if (target.startsWith(query) || tight.startsWith(q)) return 3;
-  if (query.split(" ").every((w) => target.split(" ").some((t) => t.startsWith(w)))) return 2;
+  if (query.split(" ").every((w) => target.split(" ").some((t) => (/^\d+$/.test(w) ? t === w : t.startsWith(w))))) return 2; // un número, entero: el 1 no es el 100
   return tight.includes(q) ? 1 : 0;
 }
 

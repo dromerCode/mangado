@@ -7,7 +7,6 @@ import { ghosts, seriesBooks, volumeBooks } from "./books.js";
 import { mount } from "./stage.js";
 import * as scan from "./scan.js";
 import { byISBN, codeIn, scanPhoto, validISBN } from "./isbn.js";
-import { search } from "./search.js";
 import * as sheets from "./sheets.js";
 import * as views from "./views.js";
 
@@ -189,7 +188,7 @@ function wireAdding() {
   if (show() && asked.done !== asked.title) look();
 }
 function drawAdding(chosen) {
-  asked = { ...asked, chosen, numbers: search(asked.text, []).numbers };
+  asked = { ...asked, chosen, numbers: adding.asked(asked.text, chosen) };
   $("finder").innerHTML = String(chosen === undefined ? adding.finder(asked.text) : adding.form(chosen, asked.title, asked.numbers));
   wireAdding();
   document.querySelector(chosen === undefined ? "#q" : "#finder h2").focus({ preventScroll: true });
@@ -331,12 +330,14 @@ async function go() {
 
 }
 
-/** Hace algo, refresca y lo cuenta. Si falla, lo dice y no toca la pantalla. */
-async function run(work, message, undo) {
+/** Hace algo, refresca y lo cuenta; con `to`, además va allí, ya con los datos nuevos. Si falla, lo dice y no toca la pantalla. */
+async function run(work, message, undo, to) {
   try {
     const result = await work();
     sheets.close();
-    await refresh();
+    const hash = to?.(result);
+    if (hash && hash !== location.hash) { state = await api("GET", "estado"); location.hash = hash; }
+    else await refresh();
     if (message) toast(typeof message === "function" ? message(result) : message, undo && (() => run(() => undo(result), "Deshecho")));
     return result;
   } catch (error) { toast(error.message); }
@@ -345,11 +346,14 @@ async function run(work, message, undo) {
 /** Cómo estaba cada tomo, para poder deshacer. */
 const before = (s, n) => { const v = s.volumes.find((x) => x.number === n); return v?.owned ? "tengo" : v?.wanted ? "quiero" : "nada"; };
 const note = (state, items) => api("POST", "apuntar", { state, items });
-/** Apunta tomos de una serie tuya, se puede deshacer y el gato se alegra. */
-async function put(s, numbers, to) {
-  const was = Map.groupBy(numbers.filter((n) => !(s.summary.owned.includes(n) && to === "quiero" && numbers.length > 1)), (n) => before(s, n));
-  const one = numbers.length === 1, names = `${s.title} ${ranges(numbers)}`;
-  const work = one ? () => api("PATCH", `series/${s.id}/tomos/${numbers[0]}`, { state: to }) : () => note(to, [{ series_id: s.id, numbers: ranges(numbers) }]);
+/** Apunta tomos de una serie tuya, tal como los escribes: si algo no se entiende, el servidor lo dice. Querer uno que ya tienes no te lo quita. */
+function put(s, text, to) {
+  const fresh = numbersIn(text).filter((n) => ![to, to === "quiero" && "tengo"].includes(before(s, n)));
+  return change(s, fresh, to, () => note(to, [{ series_id: s.id, numbers: text }]));
+}
+/** Cambia tomos de una serie. Se puede deshacer, y el gato se alegra. */
+async function change(s, numbers, to, work) {
+  const was = Map.groupBy(numbers, (n) => before(s, n)), names = `${s.title} ${ranges(numbers)}`;
   const back = async () => {
     for (const [state, list] of was) {
       const items = [{ series_id: s.id, numbers: ranges(list) }];
@@ -357,8 +361,8 @@ async function put(s, numbers, to) {
       await note(state, items);
     }
   };
-  const done = await run(work, { tengo: `${names}, a la estantería`, quiero: `${names}, a Quiero`, nada: `${names}, quitado` }[to], back);
-  if (done && to === "tengo") cat.cheer();
+  const done = await run(work, numbers.length ? { tengo: `${names}, a la estantería`, quiero: `${names}, a Quiero`, nada: `${names}, quitado` }[to] : "Eso ya estaba apuntado", numbers.length > 0 && back);
+  if (done && numbers.length && to === "tengo") cat.cheer();
   return done;
 }
 
@@ -379,8 +383,11 @@ const actions = {
   close: () => sheets.close(),
   volume: (el) => sheets.volume(seriesOf(el), Number(el.dataset.n)),
   edit: (el) => sheets.edit(seriesOf(el)),
-  mark: (el) => (el.getAttribute("aria-pressed") === "true" ? sheets.close() : put(seriesOf(el), [Number(el.dataset.n)], el.dataset.state)),
-  note: (el) => put(seriesOf(el), numbersIn(el.dataset.numbers), el.value),
+  mark: (el) => {
+    const s = seriesOf(el), n = Number(el.dataset.n), to = el.dataset.state;
+    return el.getAttribute("aria-pressed") === "true" ? sheets.close() : change(s, [n], to, () => api("PATCH", `series/${s.id}/tomos/${n}`, { state: to }));
+  },
+  note: (el) => put(seriesOf(el), el.dataset.numbers, el.value),
   tick: (el) => {
     if (stage?.key.startsWith("serie")) stage.go(Number(el.dataset.i));
     else location.hash = `#/serie/${el.dataset.series}/${el.dataset.n}`;
@@ -391,7 +398,7 @@ const actions = {
     return run(() => api("PUT", `series/${series}/portadas`, id ? { id, original, lang } : { id: null }), id ? "Bajando las portadas" : "Sin portadas");
   },
   "cover-drop": (el) => run(() => api("DELETE", `series/${el.dataset.series}/tomos/${el.dataset.n}/portada`), "Foto quitada"),
-  delete: (el) => { const s = seriesOf(el); location.hash = "#/"; return run(() => api("DELETE", `series/${s.id}`), `«${s.title}» borrada`, () => api("POST", `series/${s.id}/recuperar`)); },
+  delete: (el) => { const s = seriesOf(el); return run(() => api("DELETE", `series/${s.id}`), `«${s.title}» borrada`, () => api("POST", `series/${s.id}/recuperar`), () => "#/"); },
   "scan-camera": () => openCamera(),
   "scan-light": async (el) => {
     const on = el.getAttribute("aria-pressed") !== "true";
@@ -415,7 +422,7 @@ const actions = {
     }
     el.disabled = true;
     const to = el.value, where = to === "tengo" ? "en la estantería" : "en Quiero";
-    const done = await run(() => note(to, items).then((r) => { scans = []; scan.keep(scans); location.hash = to === "tengo" ? "#/" : "#/quiero"; return r; }), (r) => `${plural(r.added, "tomo nuevo", "tomos nuevos")} ${where}`);
+    const done = await run(() => note(to, items).then((r) => { scans = []; scan.keep(scans); return r; }), (r) => `${plural(r.added, "tomo nuevo", "tomos nuevos")} ${where}`, null, () => (to === "tengo" ? "#/" : "#/quiero"));
     if (!done) el.disabled = false;
   },
   pick: (el) => { asked = { ...asked, picked: Number(el.dataset.series) }; wireAdding(); },
@@ -436,14 +443,10 @@ const actions = {
 };
 
 const submits = {
-  async more(f, form) {
-    const numbers = numbersIn(f.numbers);
-    if (!numbers.length) return toast("Escribe los números, como 1-12, 14");
-    return put(seriesOf(form), numbers, f.state);
-  },
+  more: (f, form) => put(seriesOf(form), f.numbers, f.state),
   series(f) {
     const { chosen } = asked, item = { title: f.title, numbers: f.numbers, ...(chosen && { author: chosen.author.slice(0, 200), cover: { id: chosen.id, original: chosen.original.slice(0, 300), lang: chosen.lang } }) };
-    return run(() => note(f.state, [item]).then((r) => { location.hash = f.state === "tengo" ? `#/serie/${r.series[0]}` : "#/quiero"; return r; }), `${f.title}, ${f.state === "tengo" ? "a la estantería" : "a Quiero"}`);
+    return run(() => note(f.state, [item]), `${f.title}, ${f.state === "tengo" ? "a la estantería" : "a Quiero"}`, null, (r) => (f.state === "tengo" ? `#/serie/${r.series[0]}` : "#/quiero"));
   },
   covers: (f, form) => f.q.trim() && findCovers(seriesOf(form), f.q.trim()),
   edit: (f, form) => run(() => api("PATCH", `series/${form.dataset.series}`, { title: f.title, published: Number(f.published) || 0 }), "Guardado"),

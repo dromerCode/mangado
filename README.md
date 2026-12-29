@@ -40,7 +40,8 @@ Vale igual cualquier otro proxy que apunte a `127.0.0.1:9480`.
 
 ### Ajustes
 
-Van en `mangado.env` (copia `mangado.env.ejemplo`). En Docker, la carpeta de datos y el puerto se cambian en `docker-compose.yml`.
+Van en `mangado.env` (copia `mangado.env.ejemplo`). En Docker, la carpeta de datos y el puerto se cambian en `docker-compose.yml`:
+si pones una carpeta tuya, que sea solo para MangaDõ y del usuario 1000.
 
 | Variable | Por defecto | |
 |---|---|---|
