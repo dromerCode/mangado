@@ -94,8 +94,10 @@ Las tres últimas usan Playwright. Si no está en el proyecto, indica dónde con
 | `app/core.py` | Las reglas: qué se tiene, qué se quiere y qué falta |
 | `app/store.py`, `transfer.py`, `backups.py` | SQLite, exportar y copias |
 | `app/covers.py`, `codes.py` | MangaDex y los catálogos de libros |
-| `app/main.py`, `guard.py` | La API y quién puede llamarla |
-| `web/js/app.js` | Rutas y toques; `views.js`, `adding.js` y `sheets.js` pintan |
+| `app/api/` | Las rutas, por temas; `main.py` las junta y `guard.py` decide quién puede llamarlas |
+| `web/js/app.js` | El arranque y qué hace cada botón |
+| `web/js/pages.js`, `shelf.js`, `finding.js`, `scanning.js`, `doing.js` | Las pantallas, la estantería, buscar, escanear y apuntar |
+| `web/js/views.js`, `adding.js`, `sheets.js`, `scan.js` | El HTML de cada cosa, sin tocar la página |
 | `web/js/stage.js`, `books.js`, `spine.js`, `cat.js` | Los libros en 3D, los lomos dibujados y el gato |
 
 ## Licencia

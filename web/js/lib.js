@@ -1,5 +1,7 @@
 // Utilidades: plantillas con escapado, API, avisos y formatos.
 
+export const $ = (id) => document.getElementById(id);
+
 class Raw { constructor(text) { this.text = text; } toString() { return this.text; } }
 export const raw = (text) => new Raw(text);
 const escape = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
