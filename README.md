@@ -15,7 +15,7 @@ Una respuesta rápida a dos preguntas: qué manga tengo y qué manga quiero.
   (Maximum, Kanzenban…) solo salen los huecos hasta que lo escribas.
 - **Ajustes**: luz, descargar o recuperar la lista y copia.
 
-Sin cuentas y sin contraseña: no la saques de tu red. [Instalarla en el móvil](docs/pwa.md) · [Desplegar en ZimaOS](DESPLEGAR.md)
+Sin cuentas y sin contraseña: no la saques de tu red. [Instalarla en el móvil](docs/pwa.md)
 
 ## Arrancar
 

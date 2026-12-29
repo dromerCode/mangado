@@ -1,7 +1,9 @@
 # MangaDõ en el móvil
 
-Con Tailscale conectado, abre la dirección HTTPS en Chrome y pulsa **Instalar MangaDõ** (o menú → Instalar aplicación). Queda con su
-icono, como una app. En iPhone: Safari → Compartir → Añadir a pantalla de inicio.
+Hace falta entrar por HTTPS: sin él, el navegador no deja instalarla ni usar la cámara en vivo. Una forma sencilla es
+[Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve), que solo la enseña a tus aparatos.
+
+Abre la dirección en Chrome y pulsa **Instalar MangaDõ** (o menú → Instalar aplicación). Queda con su icono, como una app. En iPhone: Safari → Compartir → Añadir a pantalla de inicio.
 
 La primera vez que uses la cámara pedirá permiso. Después se abre sola al entrar en **＋**.
 

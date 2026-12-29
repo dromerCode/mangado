@@ -1,6 +1,6 @@
 # Lo comparten arrancar.sh y restaurar.sh: sitio, uv y los ajustes de mangado.env (si existe).
 cd "$(dirname "${BASH_SOURCE[0]}")"
-export PATH="$HOME/.local/bin:/DATA/claude-home/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
 command -v uv >/dev/null || { echo "Falta uv: https://docs.astral.sh/uv/"; exit 1; }
 if [ -f mangado.env ]; then
   while IFS='=' read -r key value || [ -n "$key" ]; do

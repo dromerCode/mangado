@@ -113,7 +113,13 @@ def test_deploy_stays_local():
     compose, docker = (folder / "docker-compose.yml").read_text(), (folder / "Dockerfile").read_text()
     assert '"--host","127.0.0.1"' in docker and "0.0.0.0" not in docker + compose
     assert "TZ: Europe/Madrid" in compose and "privileged: true" not in compose
-    assert "MANGADO_DATA=/DATA/AppData/mangado/data\n" in (main.ROOT / "mangado.env.ejemplo").read_text()
+
+
+def test_example_settings_work_as_they_are():
+    """Copiar mangado.env.ejemplo sin tocarlo no manda los datos a una carpeta que solo existe en otro equipo."""
+    lines = (main.ROOT / "mangado.env.ejemplo").read_text().splitlines()
+    settings = dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
+    assert "MANGADO_DATA" not in settings and settings["MANGADO_COPIAS"] == "14"
 
 
 def test_json_and_headers(tmp_path, monkeypatch):

@@ -1,6 +1,6 @@
 # Estantería grande
 
-`node tests/large.mjs`: 299 series de 25 tomos y una de 110. Mediana de tres, en milisegundos, en PichaPC el 24/12/2026. Sin red ni portadas.
+`node tests/large.mjs`: 299 series de 25 tomos y una de 110. Mediana de tres, en milisegundos, en un PC con Ryzen 7 5800X el 24/12/2026. Sin red ni portadas.
 
 | Vista | 390 px | 1280 px |
 |---|---:|---:|
