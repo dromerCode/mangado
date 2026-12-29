@@ -1,0 +1,27 @@
+# docker compose up -d   →   http://localhost:9480
+name: mangado
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9480:9480"  # solo este equipo. No hay contraseña: ver «Usarla desde el móvil» en README.md
+    volumes:
+      - coleccion:/coleccion
+    env_file:
+      - path: mangado.env  # opcional, para cambiar ajustes
+        required: false
+    environment:
+      TZ: Europe/Madrid  # la hora de las copias
+      MANGADO_DATA: /coleccion
+      MANGADO_HOST: 0.0.0.0  # dentro del contenedor; fuera manda lo que ponga en «ports»
+      FORWARDED_ALLOW_IPS: "*"  # para que un proxy con HTTPS pueda decir que lo es
+    mem_limit: 1g
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  coleccion:
