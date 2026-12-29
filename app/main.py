@@ -72,7 +72,7 @@ def create_app(folder: Path, keep: int = KEEP, hosts=(), covers=None, books=None
     async def absurd_number(request, error):  # un id que no cabe en SQLite
         return JSONResponse({"detail": "Ese número no existe"}, 404)
 
-    app.include_router(data_routes.routes(data, art, copies))
+    app.include_router(data_routes.routes(data, art, books, copies))
     app.include_router(series_routes.routes(data, art))
     app.include_router(cover_routes.routes(data, art))
     app.include_router(code_routes.routes(data, art, books))
@@ -91,4 +91,4 @@ def from_env() -> FastAPI:
     hosts = re.split(r"[,\s]+", os.environ.get("MANGADO_ALLOWED_HOSTS", "").strip())
     return create_app(data_folder(), keep=int(keep), hosts=[h for h in hosts if h],
                       covers=cv.load(os.environ.get("MANGADO_PORTADAS") or "1"),
-                      books=codes.load(os.environ.get("MANGADO_LIBROS") or "1"))
+                      books=codes.load(os.environ.get("MANGADO_LIBROS") or "1", os.environ.get("MANGADO_TODOSTUSLIBROS") or "0"))

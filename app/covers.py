@@ -70,6 +70,8 @@ def fetch(url: str) -> bytes:
 
 
 class MangaDex:
+    credits = [{"name": "MangaDex", "url": "https://mangadex.org"}]  # citarlo es la condición para usar su API
+
     def __init__(self, get=fetch, pause: float = .3):
         self.get, self.pause = get, pause
 

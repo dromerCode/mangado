@@ -1,4 +1,4 @@
-"""Qué manga es un código de barras. Pregunta a la vez a Open Library y a la Biblioteca Nacional y, si no lo saben, a las librerías. Fuera solo va el ISBN."""
+"""Qué manga es un código de barras. Pregunta a la vez a Open Library y a la Biblioteca Nacional y, si no lo saben y lo has encendido, a las librerías. Fuera solo va el ISBN."""
 from __future__ import annotations
 
 import html
@@ -61,8 +61,11 @@ def fetch(url: str) -> bytes | None:
 
 
 class Books:
-    def __init__(self, get=fetch):
-        self.get = get
+    def __init__(self, get=fetch, shops: bool = False):
+        self.get, self.shops = get, shops
+        self.credits = [{"name": "Open Library", "url": "https://openlibrary.org"}, {"name": "Biblioteca Nacional de España", "url": "https://www.bne.es"}]
+        if shops:
+            self.credits.append({"name": "TodosTusLibros", "url": "https://www.todostuslibros.com"})
 
     def find(self, isbn: str) -> dict | None:
         """Título, tomo, autor y editorial. None si no está en ninguno; SourceError si no se puede saber."""
@@ -70,7 +73,7 @@ class Books:
             jobs = [pool.submit(ask, isbn) for ask in (self._open_library, self._national)]
         errors = [job.exception() for job in jobs if job.exception()]
         found = [job.result() for job in jobs if not job.exception() and job.result()]
-        if all(f["number"] is None for f in found):  # es una web para personas: solo se la molesta si hace falta
+        if self.shops and all(f["number"] is None for f in found):  # es una web para personas: solo se la molesta si hace falta
             try:
                 found += filter(None, [self._shops(isbn)])
             except SourceError as error:
@@ -119,7 +122,6 @@ class Books:
         return {"title": title[:200], "number": number, "author": f"{given} {family}".strip()[:200],
                 "publisher": first(("264", "260"), "b").strip(" ,:;[]")[:100]} if title else None
 
-
     def _shops(self, isbn: str) -> dict | None:
         """TodosTusLibros, la web de las librerías españolas: conoce lo recién salido y lo que falta en los otros dos."""
         body = self.get(f"https://www.todostuslibros.com/isbn/{isbn}")
@@ -136,11 +138,13 @@ class Books:
         return {"title": title[:200], "number": number, "author": author[:200], "publisher": ""}
 
 
-def load(choice: str):
-    """MANGADO_LIBROS: 1 (Open Library, Biblioteca Nacional y TodosTusLibros), 0 (apagado) o modulo:Clase."""
+def load(choice: str, shops: str = "0"):
+    """MANGADO_LIBROS: 1 (Open Library y Biblioteca Nacional), 0 (apagado) o modulo:Clase. MANGADO_TODOSTUSLIBROS: 1 para preguntar también ahí."""
     if ":" in choice:
         module, _, cls = choice.partition(":")
         return getattr(importlib.import_module(module), cls)()
     if choice not in ("0", "1"):
         raise SystemExit(f"MANGADO_LIBROS={choice}: usa 1, 0 o modulo:Clase")
-    return Books() if choice == "1" else None
+    if shops not in ("0", "1"):
+        raise SystemExit(f"MANGADO_TODOSTUSLIBROS={shops}: usa 1 o 0")
+    return Books(shops=shops == "1") if choice == "1" else None

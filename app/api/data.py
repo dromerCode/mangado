@@ -13,8 +13,9 @@ from ..backups import BackupError
 from ..common import CATALOG, fail
 
 
-def routes(data, art, copies) -> APIRouter:
+def routes(data, art, books, copies) -> APIRouter:
     api = APIRouter(prefix="/api")
+    credits = {"covers": getattr(art.source, "credits", []), "codes": getattr(books, "credits", [])}  # a quién se pregunta fuera
 
     @api.get("/estado")
     def state():
@@ -24,7 +25,7 @@ def routes(data, art, copies) -> APIRouter:
             for s in items:
                 s["summary"], s["total"] = core.summarize(s), core.total(s)
             art.attach(db, items)
-            return {"covers_busy": art.busy, "series": items, "backup": copies.status()}
+            return {"covers_busy": art.busy, "series": items, "backup": copies.status(), "credits": credits}
 
     @api.get("/salud")
     def health():

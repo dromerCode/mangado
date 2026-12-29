@@ -101,13 +101,17 @@ export const add = (state, { text = "", numbers = [], title = "", chosen } = {})
     <section class="finder" id="finder">${chosen === undefined ? finder(text) : form(chosen, title, numbers)}</section></div>
   <datalist id="titles"></datalist>`;
 
+/** A quién se le pregunta fuera. MangaDex pide que se le cite, y a los demás se les debe igual. */
+const credit = (what, list = []) => list.length > 0 && html`<p class="soft">${what}: ${list.map(({ name, url }, i) => html`${i > 0 && ", "}<a href="${url}" target="_blank" rel="noreferrer">${name}</a>`)}</p>`;
+
 export function settings(state) {
-  const theme = document.documentElement.dataset.theme || "", { backup } = state;
+  const theme = document.documentElement.dataset.theme || "", { backup, credits: { covers, codes } = {} } = state;
   return html`<header class="top">${back}</header>${heading("Ajustes", "ajustes")}
     <section><label class="field">Luz<select data-change="theme">${[["", "Como el sistema"], ["claro", "Claro"], ["noche", "Noche"]].map(([v, t]) => html`<option value="${v}" ${raw(v === theme ? "selected" : "")}>${t}</option>`)}</select></label></section>
     <section><h2>Tu lista</h2><p class="row"><a class="btn" href="/api/exportar" download>Descargarla</a>
       ${!state.series.length && html`<label class="btn">Recuperarla de un archivo<input type="file" class="hidden" accept=".json,application/json" data-change="restore"></label>`}</p>
       ${state.series.length > 0 && html`<p class="soft">Para recuperar una que hayas guardado, la estantería tiene que estar vacía.</p>`}</section>
     <section><h2>Copia</h2><p class="soft">Se hace sola cada día que cambias algo. ${backup.last ? `La última, ${when(backup.last)}` : "Aún no hay ninguna"}.</p>
-      ${backup.error && html`<p role="alert">${backup.error}</p>`}<p><button class="btn" data-do="backup-now">Hacer una ahora</button></p></section>`;
+      ${backup.error && html`<p role="alert">${backup.error}</p>`}<p><button class="btn" data-do="backup-now">Hacer una ahora</button></p></section>
+    ${(covers?.length || codes?.length) > 0 && html`<section><h2>De dónde sale</h2>${credit("Portadas y cuántos tomos hay", covers)}${credit("Códigos de barras", codes)}</section>`}`;
 }

@@ -85,6 +85,13 @@ test("Ajustes solo tiene luz, lista y copia", () => {
   assert.doesNotMatch(full, /data-change="restore"/, "solo se recupera con la lista vacía");
   assert.match(full, /estantería[^<]*vacía/, "y lo dice");
   assert.match(page, /Aún no hay ninguna/);
+  assert.doesNotMatch(page, /De dónde sale/, "sin nada encendido no hay a quién citar");
+  const credits = { covers: [{ name: "MangaDex", url: "https://mangadex.org" }], codes: [{ name: "Open Library", url: "https://openlibrary.org" }, { name: "Biblioteca", url: "https://www.bne.es" }] };
+  const cited = text(views.settings({ ...state(), credits }));
+  assert.match(cited, /<h2>De dónde sale<\/h2>/);
+  assert.match(cited, /Portadas y cuántos tomos hay: <a href="https:\/\/mangadex\.org"[^>]*>MangaDex<\/a>/);
+  assert.match(cited, /Códigos de barras: <a[^>]*>Open Library<\/a>, <a[^>]*>Biblioteca<\/a>/);
+  assert.match(text(views.settings({ ...state(), credits: { ...credits, codes: [] } })), /MangaDex(?![^]*Códigos de barras)/);
   assert.match(text(views.settings({ ...state(), backup: { last: "2020-01-05T09:05:24" } })), /La última, el 5 de enero de 2020 a las 9:05\./);
 });
 

@@ -10,7 +10,7 @@ import uuid
 
 from PIL import Image, ImageDraw
 
-from app.covers import Option, SourceError, key
+from app.covers import MangaDex, Option, SourceError, key
 
 # Una colección de muestra. Los tomos son inventados.
 DEMO = [("Frieren", "Kanehito Yamada y Tsukasa Abe", "1-8, 10", "12"), ("Chainsaw Man", "Tatsuki Fujimoto", "1-12, 14-16", "17"),
@@ -48,6 +48,8 @@ def picture(seed: str, size=(256, 384), kind="JPEG") -> bytes:
 
 
 class FakeSource:
+    credits = MangaDex.credits
+
     def __init__(self):
         self.calls: list[tuple] = []
         self.down = False

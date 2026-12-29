@@ -6,7 +6,7 @@ from starlette.testclient import TestClient
 
 from app import codes
 from app.codes import Books, split_title
-from app.covers import SourceError
+from app.covers import MangaDex, SourceError
 from app.main import create_app
 from tests.tools.fake_covers import FakeBooks, FakeSource, source_id
 
@@ -49,7 +49,7 @@ def books(library=None, bne=NOTHING, shops=None):
         if isinstance(reply, Exception):
             raise reply
         return json.dumps(reply).encode() if isinstance(reply, dict) else reply
-    source = Books(get)
+    source = Books(get, shops=True)
     source.asked = asked
     return source
 
@@ -111,6 +111,27 @@ def test_una_parte_no_es_un_tomo():
     assert books(jojo).find(KILL)["title"] == "Jojo's Bizarre Adventure Parte 1: Phantom Blood"
     assert books(jojo).find(KILL)["number"] == 2
     assert books({"title": "Akira 1", "subtitle": "Tetsuo"}).find(KILL)["title"] == "Akira"
+
+
+def test_a_las_librerias_no_se_les_pregunta_si_no_lo_pides(monkeypatch):
+    """Es la web de unas tiendas, no un servicio abierto: que lo encienda quien quiera."""
+    asked = []
+    assert Books(lambda url: asked.append(url)).find(KILL) is None and len(asked) == 2
+    assert codes.load("0", "1") is None
+    for choice, names in (("0", ["Open Library", "Biblioteca Nacional de España"]), ("1", ["Open Library", "Biblioteca Nacional de España", "TodosTusLibros"])):
+        assert [c["name"] for c in codes.load("1", choice).credits] == names
+    with pytest.raises(SystemExit):
+        codes.load("1", "si")
+
+
+def test_se_dice_de_donde_sale_cada_cosa(tmp_path):
+    """MangaDex lo exige para usar su API, y a los demás se lo debemos igual."""
+    def credits(name, **sources):
+        return TestClient(base_url="http://localhost", app=create_app(tmp_path / name, **sources)).get("/api/estado").json()["credits"]
+    assert credits("sin") == {"covers": [], "codes": []}
+    both = credits("con", covers=MangaDex(), books=Books())
+    assert both["covers"] == [{"name": "MangaDex", "url": "https://mangadex.org"}]
+    assert [c["url"] for c in both["codes"]] == ["https://openlibrary.org", "https://www.bne.es"]
 
 
 @pytest.mark.parametrize("junk", [b"<html>", b"[]", b"{", b"\xff\xff", b'{"title": 5}', b'{"title": null, "publishers": 3}'])
