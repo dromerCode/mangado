@@ -5,7 +5,7 @@ import json
 import logging
 import os
 import sqlite3
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -69,15 +69,18 @@ class Store:
 
     def _close(self) -> None:
         """La carpeta de la colección es solo de quien la arranca. Si la has hecho tú con mkdir, se cierra aquí."""
+        foreign = f"No puedo usar {self.folder}. Tiene que ser tuya: sudo chown {os.getuid()} {self.folder}"
         if not os.access(self.folder, os.R_OK | os.W_OK | os.X_OK):
-            raise SystemExit(f"No puedo escribir en {self.folder}. Tiene que ser del usuario {os.getuid()}: sudo chown {os.getuid()} {self.folder}")
+            raise SystemExit(foreign)
         if not self.folder.stat().st_mode & 0o077:
             return
         if any(self.folder.iterdir()) and not (self.folder / "mangado.db").exists():  # cerrarla dejaría fuera a quien la use
             raise SystemExit(f"{self.folder} ya tiene otras cosas dentro. Usa una carpeta solo para MangaDõ")
-        with suppress(PermissionError):
+        try:
             self.folder.chmod(0o700)
-        if self.folder.stat().st_mode & 0o077:  # discos de Windows o de red, que no guardan permisos
+        except PermissionError:
+            raise SystemExit(foreign) from None
+        if self.folder.stat().st_mode & 0o077:  # discos de Windows o de red: dicen que sí, pero no guardan permisos
             log.warning("%s puede abrirla más gente de este equipo", self.folder)
 
     @contextmanager
