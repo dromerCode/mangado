@@ -7,3 +7,4 @@ mangado-20*.json
 node_modules/
 *.log
 mangado.env
+tests/capturas/

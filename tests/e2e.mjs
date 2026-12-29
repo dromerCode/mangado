@@ -1,5 +1,5 @@
 // Recorrido completo en un navegador de verdad, con el servidor real y datos en una carpeta temporal.
-//   ./tests/e2e.sh            (deja las capturas en docs/capturas)
+//   ./tests/e2e.sh            (deja las capturas en tests/capturas)
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 

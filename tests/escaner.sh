@@ -29,6 +29,6 @@ with open(f"{sys.argv[1]}/camara.y4m", "wb") as out:
 bars("9788467940008", 4).save(f"{sys.argv[1]}/foto.png")
 CAMERA
 for _ in $(seq 60); do curl -sf "http://127.0.0.1:$port/api/estado" -o /dev/null && break; sleep .3; done
-out="${CAPTURAS:-docs/capturas}"
+out="${CAPTURAS:-tests/capturas}"
 mkdir -p "$out"
 node tests/escaner.mjs "http://127.0.0.1:$port" "$tmp" "$out"

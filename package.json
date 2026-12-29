@@ -1,0 +1,8 @@
+{
+  "name": "mangado",
+  "private": true,
+  "description": "Solo para las pruebas: la interfaz no usa npm.",
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}
