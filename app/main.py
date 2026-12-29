@@ -75,6 +75,7 @@ def create_app(folder: Path, keep: int = KEEP, hosts=(), covers=None, books=None
     data = st.Store(folder)
     copies = Backups(folder, keep)
     art = cv.Covers(data, covers)
+    one_photo = threading.Lock()  # de una en una: varias grandes a la vez se comerían la memoria
     seen_codes: dict[str, dict | None] = {}  # lo que ya se ha preguntado fuera desde que arrancó
 
     @asynccontextmanager
@@ -333,7 +334,8 @@ def create_app(folder: Path, keep: int = KEEP, hosts=(), covers=None, books=None
     def own_cover(foto: UploadFile, series_id: int = Form(), number: int = Form(ge=0, le=core.MAX_NUMBER)):
         with data.open() as db:
             need_series(db, series_id)
-        art.keep(series_id, number, open_photo(foto))
+        with one_photo:
+            art.keep(series_id, number, open_photo(foto))
         return {"ok": True}
 
     @app.delete("/api/series/{series_id}/tomos/{number}/portada")
@@ -382,17 +384,17 @@ def create_app(folder: Path, keep: int = KEEP, hosts=(), covers=None, books=None
                 fail("El tipo indicado no coincide con la foto", 415)
             if image.format != "MPO" and getattr(image, "is_animated", False):
                 fail("Elige una foto fija")
-            most = MAX_PIXELS if kind == "JPEG" else MAX_WHOLE
-            fits = image.width * image.height <= most  # se mira antes de descomprimir
+            fits = image.width * image.height <= MAX_PIXELS  # se mira antes de descomprimir
+            image.draft("RGB", (max(cv.SIZE), max(cv.SIZE)))  # un JPEG grande se abre ya reducido; los demás formatos no saben
+            fits = fits and image.width * image.height <= MAX_WHOLE  # lo que se va a descomprimir de verdad
             if fits:
-                image.draft("RGB", (max(cv.SIZE), max(cv.SIZE)))  # un JPEG grande se abre ya reducido; los demás formatos no saben
                 image = ImageOps.exif_transpose(image).convert("RGB")
         except HTTPException:
             raise
         except Exception:  # un archivo roto a propósito puede hacer saltar casi cualquier cosa
             fail("Eso no parece una foto que pueda abrir (JPG, PNG o WebP)")
         if not fits:
-            fail(f"La foto es enorme (máximo {most // 1_000_000} megapíxeles)", 413)
+            fail("La foto es enorme (máximo 110 megapíxeles en JPG y 20 en los demás)", 413)
         image.info.clear()  # Pillow volvería a escribir el comentario del original; aquí solo se guardan píxeles
         return image
 

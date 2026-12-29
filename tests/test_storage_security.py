@@ -1,5 +1,7 @@
 """Pruebas locales. Todos los ficheros, incluidos los de control, se crean en tmp_path."""
 import io
+import time
+from concurrent.futures import ThreadPoolExecutor
 from stat import S_IMODE
 
 import pytest
@@ -102,13 +104,42 @@ def test_big_photo_is_not_unpacked_whole(tmp_path, monkeypatch):
 
 def test_only_jpeg_can_be_enormous(tmp_path, monkeypatch):
     """PNG y WebP no se saben abrir reducidos: una de 108 Mpx se come la memoria y tira la app."""
-    monkeypatch.setattr(main, "MAX_WHOLE", 300 * 200 - 1)
+    monkeypatch.setattr(main, "MAX_WHOLE", 1_000_000)
     with client(tmp_path) as api:
         note(api, "Akira")
         for kind, code in (("JPEG", 201), ("PNG", 413), ("WEBP", 413)):
             raw = io.BytesIO()
-            Image.new("RGB", (300, 200), "white").save(raw, kind)
+            Image.new("RGB", (2400, 1600), "white").save(raw, kind)
             assert send(api, {"foto": ("a", raw.getvalue(), Image.MIME[kind])}).status_code == code
+
+
+def test_jpeg_that_cannot_be_shrunk_is_like_the_rest(tmp_path, monkeypatch):
+    """Una tira larga y estrecha no se abre reducida: cuenta lo que se va a descomprimir, no el formato."""
+    monkeypatch.setattr(main, "MAX_WHOLE", 1_000_000)
+    raw = io.BytesIO()
+    Image.new("RGB", (9000, 900), "white").save(raw, "JPEG")
+    with client(tmp_path) as api:
+        note(api, "Akira")
+        r = send(api, {"foto": ("a.jpg", raw.getvalue(), "image/jpeg")})
+        assert r.status_code == 413 and "enorme" in r.text
+
+
+def test_photos_one_at_a_time(tmp_path, monkeypatch):
+    """Varias grandes a la vez sumarían más memoria de la que tiene el contenedor."""
+    busy, most, prepare = [], [], main.cv.prepare
+
+    def slow(image):
+        busy.append(1)
+        most.append(len(busy))
+        time.sleep(.05)
+        busy.pop()
+        return prepare(image)
+    monkeypatch.setattr(main.cv, "prepare", slow)
+    with client(tmp_path) as api:
+        note(api, "Akira")
+        with ThreadPoolExecutor(4) as pool:
+            assert {r.status_code for r in pool.map(lambda _: send(api, photo()), range(4))} == {201}
+    assert max(most) == 1
 
 
 def test_phone_jpeg_with_second_image(tmp_path):
