@@ -84,6 +84,33 @@ def test_photo_metadata_removed(tmp_path):
             assert all(b"MARCA" not in path.read_bytes() for path in (tmp_path / "portadas" / "propias").iterdir())
 
 
+def test_big_photo_is_not_unpacked_whole(tmp_path, monkeypatch):
+    """Una de 108 Mpx descomprimida entera se lleva más de 1 GB, y solo hace falta una miniatura."""
+    seen = []
+    prepare = main.cv.prepare
+    monkeypatch.setattr(main.cv, "prepare", lambda image: seen.append(image.size) or prepare(image))
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    raw = io.BytesIO()
+    Image.new("RGB", (6000, 4000), "white").save(raw, "JPEG", exif=exif)
+    with client(tmp_path) as api:
+        note(api, "Akira")
+        assert send(api, {"foto": ("a.jpg", raw.getvalue(), "image/jpeg")}).status_code == 201
+        (width, height), = seen
+        assert 512 <= width < 1100 and 800 <= height < 1700  # de sobra para la miniatura, y ya derecha
+
+
+def test_only_jpeg_can_be_enormous(tmp_path, monkeypatch):
+    """PNG y WebP no se saben abrir reducidos: una de 108 Mpx se come la memoria y tira la app."""
+    monkeypatch.setattr(main, "MAX_WHOLE", 300 * 200 - 1)
+    with client(tmp_path) as api:
+        note(api, "Akira")
+        for kind, code in (("JPEG", 201), ("PNG", 413), ("WEBP", 413)):
+            raw = io.BytesIO()
+            Image.new("RGB", (300, 200), "white").save(raw, kind)
+            assert send(api, {"foto": ("a", raw.getvalue(), Image.MIME[kind])}).status_code == code
+
+
 def test_phone_jpeg_with_second_image(tmp_path):
     raw = io.BytesIO()
     Image.new("RGB", (300, 200), "white").save(raw, "MPO", save_all=True, append_images=[Image.new("RGB", (100, 60), "red")])
@@ -107,12 +134,12 @@ def test_tailscale_serve_origin(tmp_path):
         assert wish("https://otra.example", "cross-site") == 403
 
 
-def test_deploy_stays_local():
-    """El despliegue solo escucha en localhost y lleva la hora de casa: de ella salen los días de las copias."""
-    folder = main.ROOT / "despliegue"
-    compose, docker = (folder / "docker-compose.yml").read_text(), (folder / "Dockerfile").read_text()
-    assert '"--host","127.0.0.1"' in docker and "0.0.0.0" not in docker + compose
-    assert "TZ: Europe/Madrid" in compose and "privileged: true" not in compose
+def test_container_is_local_until_told_otherwise():
+    """No hay contraseña: ni la imagen ni el compose la abren a la red si quien la monta no lo pide."""
+    docker, compose = ((main.ROOT / name).read_text() for name in ("Dockerfile", "docker-compose.yml"))
+    assert "${MANGADO_HOST:-127.0.0.1}" in docker and "0.0.0.0" not in docker
+    assert '- "127.0.0.1:9480:9480"' in compose
+    assert "network_mode" not in compose and "privileged: true" not in compose
 
 
 def test_example_settings_work_as_they_are():
