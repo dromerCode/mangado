@@ -4,6 +4,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
+from app.common import ROOT
 from app.main import create_app
 
 ISBN = "9780306406157"
@@ -189,3 +190,12 @@ def test_dice_cuantos_hay_solo_si_lo_sabe(api):
     assert only(api)["total"] == 0
     api.patch(f"/api/series/{sid}", json={"published": 6})
     assert only(api)["total"] == 6
+
+
+def test_la_salud_no_repasa_la_coleccion(tmp_path, api):
+    """Docker la pregunta cada poco: basta con saber que la base de datos contesta."""
+    new(api)
+    assert api.get("/api/salud").json() == {"ok": True}
+    assert "/api/salud" in (ROOT / "Dockerfile").read_text()
+    (tmp_path / "mangado.db").write_bytes(b"esto no es una base de datos")
+    assert api.get("/api/salud").status_code == 503

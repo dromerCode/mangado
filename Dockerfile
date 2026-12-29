@@ -8,7 +8,7 @@ COPY web web
 RUN chmod -R a+rX app web && install -d -o 1000 -g 1000 -m 700 /coleccion
 ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1 MANGADO_DATA=/coleccion
 USER 1000:1000
-HEALTHCHECK --interval=10s --timeout=6s --retries=5 --start-period=30s \
-  CMD [".venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9480/api/estado', timeout=4).read()"]
+HEALTHCHECK --interval=30s --timeout=6s --retries=5 --start-period=30s \
+  CMD [".venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9480/api/salud', timeout=4).read()"]
 # Sin MANGADO_HOST solo escucha dentro: no hay contraseña, así que abrirla es cosa de quien la monta (docker-compose.yml).
 CMD ["sh", "-c", "exec .venv/bin/python -m uvicorn app.main:from_env --factory --host \"${MANGADO_HOST:-127.0.0.1}\" --port 9480 --no-access-log --no-server-header"]

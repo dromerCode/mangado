@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, PngImagePlugin
 
-from app import main
+from app import covers, main, photos
 from app.backups import Backups, BackupError
 from tests.test_data import client, note
 
@@ -57,10 +57,10 @@ def test_photo_types_limits(tmp_path, monkeypatch):
         for mime in ["text/plain", "image/png"]:
             assert send(api, {"foto": ("a.jpg", jpeg, mime)}).status_code == 415
         assert send(api, {"foto": ("a.jpg", b"no soy una foto", "image/jpeg")}).status_code == 422
-        monkeypatch.setattr(main, "MAX_PIXELS", 100)
+        monkeypatch.setattr(photos, "MAX_PIXELS", 100)
         r = send(api, photo())
         assert r.status_code == 413 and "megapíxeles" in r.text
-        monkeypatch.setattr(main, "MAX_PHOTO", 100)
+        monkeypatch.setattr(photos, "MAX_PHOTO", 100)
         assert send(api, photo()).status_code == 413
         assert not api.get("/api/estado").json()["series"][0]["covers"]
 
@@ -89,8 +89,8 @@ def test_photo_metadata_removed(tmp_path):
 def test_big_photo_is_not_unpacked_whole(tmp_path, monkeypatch):
     """Una de 108 Mpx descomprimida entera se lleva más de 1 GB, y solo hace falta una miniatura."""
     seen = []
-    prepare = main.cv.prepare
-    monkeypatch.setattr(main.cv, "prepare", lambda image: seen.append(image.size) or prepare(image))
+    prepare = covers.prepare
+    monkeypatch.setattr(covers, "prepare", lambda image: seen.append(image.size) or prepare(image))
     exif = Image.Exif()
     exif[0x0112] = 6
     raw = io.BytesIO()
@@ -104,7 +104,7 @@ def test_big_photo_is_not_unpacked_whole(tmp_path, monkeypatch):
 
 def test_only_jpeg_can_be_enormous(tmp_path, monkeypatch):
     """PNG y WebP no se saben abrir reducidos: una de 108 Mpx se come la memoria y tira la app."""
-    monkeypatch.setattr(main, "MAX_WHOLE", 1_000_000)
+    monkeypatch.setattr(photos, "MAX_WHOLE", 1_000_000)
     with client(tmp_path) as api:
         note(api, "Akira")
         for kind, code in (("JPEG", 201), ("PNG", 413), ("WEBP", 413)):
@@ -115,7 +115,7 @@ def test_only_jpeg_can_be_enormous(tmp_path, monkeypatch):
 
 def test_jpeg_that_cannot_be_shrunk_is_like_the_rest(tmp_path, monkeypatch):
     """Una tira larga y estrecha no se abre reducida: cuenta lo que se va a descomprimir, no el formato."""
-    monkeypatch.setattr(main, "MAX_WHOLE", 1_000_000)
+    monkeypatch.setattr(photos, "MAX_WHOLE", 1_000_000)
     raw = io.BytesIO()
     Image.new("RGB", (9000, 900), "white").save(raw, "JPEG")
     with client(tmp_path) as api:
@@ -126,7 +126,7 @@ def test_jpeg_that_cannot_be_shrunk_is_like_the_rest(tmp_path, monkeypatch):
 
 def test_progressive_jpeg_has_its_own_limit(tmp_path, monkeypatch):
     """Aunque se abra reducido, uno progresivo guarda en memoria la imagen entera hasta el final."""
-    monkeypatch.setattr(main, "MAX_PROGRESSIVE", 2400 * 1600 - 1, raising=False)
+    monkeypatch.setattr(photos, "MAX_PROGRESSIVE", 2400 * 1600 - 1)
     with client(tmp_path) as api:
         note(api, "Akira")
         for progressive, code in ((False, 201), (True, 413)):
@@ -137,7 +137,7 @@ def test_progressive_jpeg_has_its_own_limit(tmp_path, monkeypatch):
 
 def test_print_jpeg_has_the_low_limit(tmp_path, monkeypatch):
     """Uno en CMYK, de imprenta, ocupa un tercio más y ningún móvil los hace."""
-    monkeypatch.setattr(main, "MAX_WHOLE", 1_000_000)
+    monkeypatch.setattr(photos, "MAX_WHOLE", 1_000_000)
     with client(tmp_path) as api:
         note(api, "Akira")
         for mode, code in (("RGB", 201), ("CMYK", 413)):
@@ -148,7 +148,7 @@ def test_print_jpeg_has_the_low_limit(tmp_path, monkeypatch):
 
 def test_photos_one_at_a_time(tmp_path, monkeypatch):
     """Varias grandes a la vez sumarían más memoria de la que tiene el contenedor."""
-    busy, most, prepare = [], [], main.cv.prepare
+    busy, most, prepare = [], [], covers.prepare
 
     def slow(image):
         busy.append(1)
@@ -156,7 +156,7 @@ def test_photos_one_at_a_time(tmp_path, monkeypatch):
         time.sleep(.05)
         busy.pop()
         return prepare(image)
-    monkeypatch.setattr(main.cv, "prepare", slow)
+    monkeypatch.setattr(covers, "prepare", slow)
     with client(tmp_path) as api:
         note(api, "Akira")
         with ThreadPoolExecutor(4) as pool:
@@ -258,12 +258,22 @@ def test_folder_that_cannot_be_closed(tmp_path, monkeypatch, caplog):
 
 
 def test_folder_of_another_user(tmp_path, monkeypatch):
+    """Ni si no deja escribir ni si deja: su dueño podría cambiarla."""
     folder = tmp_path / "data"
     folder.mkdir()
     folder.chmod(0o500)
-    with pytest.raises(SystemExit, match="No puedo escribir en"):
+    with pytest.raises(SystemExit, match="Tiene que ser tuya"):
         with client(folder):
             pass
+    folder.chmod(0o777)
+
+    def denied(self, mode, **_):
+        raise PermissionError
+    monkeypatch.setattr(type(folder), "chmod", denied)
+    with pytest.raises(SystemExit, match="Tiene que ser tuya"):
+        with client(folder):
+            pass
+    assert not list(folder.iterdir())
 
 
 @pytest.mark.parametrize("name", ["portadas", "copias", "mangado.db", "mangado.db-wal", ".en-uso"])
