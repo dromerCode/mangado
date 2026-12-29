@@ -7,6 +7,9 @@ const show = (v) => v == null || v === false || v === true ? "" : v instanceof R
 /** Todo lo que se interpola se escapa, salvo otro html`…`. */
 export const html = (parts, ...values) => new Raw(parts.reduce((out, part, i) => out + show(values[i - 1]) + part));
 
+/** Espera a que acabe todo, bien o mal, pero no para siempre: con mala red vale más enseñar lo que haya. */
+export const settled = (things, limit = 8000) => Promise.race([Promise.allSettled(things), new Promise((ok) => setTimeout(ok, limit))]);
+
 export const blocked = "Sin conexión. No se ha guardado nada. Vuelve a intentarlo al reconectar.";
 export function readOnly() {
   return !navigator.onLine || !document.getElementById("offline").hidden;

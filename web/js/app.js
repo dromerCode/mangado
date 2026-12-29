@@ -1,5 +1,5 @@
 // Estado, rutas y acciones. Tras cada cambio se vuelve a pedir el estado entero: es pequeño y así no hay dos verdades.
-import { api, blocked, readOnly, html, numbersIn, plural, ranges, toast } from "./lib.js";
+import { api, blocked, readOnly, html, numbersIn, plural, ranges, settled, toast } from "./lib.js";
 import { tabs } from "./parts.js";
 import * as cat from "./cat.js";
 import * as adding from "./adding.js";
@@ -238,6 +238,23 @@ function setStage(name, id, at) {
   stage.key = key;
 }
 
+let placing = 0;
+/** Lo que haya que esperar se espera sin enseñar nada a medias. Sin nada que esperar, se ve ya. */
+function hold(until) {
+  const turn = ++placing;
+  document.body.classList.toggle("placing", Boolean(until));
+  if (until) until.then(() => { if (turn === placing) document.body.classList.remove("placing"); });
+}
+/** La pila del móvil: cuándo está entero lo que cabe en pantalla. Lo de más abajo se pide después. */
+function pileShown(pile) {
+  const all = [...pile.querySelectorAll("img")], now = all.filter((img) => img.getBoundingClientRect().top < innerHeight);
+  const load = (img) => { img.loading = "eager"; return img.decode(); };
+  return settled([...now.map(load), document.fonts.ready]).then(() => {
+    pile.classList.add("enter");
+    all.forEach((img) => load(img).catch(() => {}));
+  });
+}
+
 const coversSign = (s) => JSON.stringify(s.series.map((x) => [x.id, x.covers, x.original, x.cover_state, x.last]));
 let waiting = 0;
 /** Mientras el servidor baja portadas, se van poniendo sin mover nada de sitio. */
@@ -271,8 +288,9 @@ async function draw() {
   view.innerHTML = String(page ? page(state, name === "anadir" ? asked : id) : views.home(state, narrow.matches));
   const pile = view.querySelector(".pile");
   document.body.dataset.page = view.querySelector("#stage") ? (name === "serie" ? "serie" : "estante") : pile ? "pila" : name || "vacia";
-  if (pile && first) pile.classList.add("enter");
   setStage(name, id, at);
+  const waits = document.body.classList.contains("placing");
+  hold(pile ? (first || waits) && pileShown(pile) : stage && !stage.root.classList.contains("on") && stage.shown);
   if (inStage && stage) stage.root.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
   watchCovers();
   if (name === "anadir") { lastCode = inSight = null; drawScans(); wireAdding(); greet(); }
@@ -555,12 +573,14 @@ document.addEventListener("visibilitychange", () => { // con la app detrás, la 
 });
 
 cat.wake();
+hold(new Promise(() => {})); // hasta que se sepa qué hay
 try {
   await refresh();
   cat.arrive();
   catalog = await api("GET", "catalogo").catch(() => []);
   fillTitles();
 } catch {
+  hold();
   view.innerHTML = String(html`<h1>No llego a MangaDõ</h1><p class="lead">El programa no contesta. Comprueba que está arrancado y recarga.</p>`);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

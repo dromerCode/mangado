@@ -1,9 +1,9 @@
 // El carrusel de libros. Se monta una vez: los cambios de tamaño y de datos retocan lo que hay, no lo rehacen.
 import { centre, layout, look, place, titleSize, windowOf } from "./books.js";
-import { html, raw } from "./lib.js";
+import { html, raw, settled } from "./lib.js";
 import { FONTS, artwork } from "./spine.js";
 
-const REACH = 15, WAIT = 1200, STEP = 40, GLIDE = 120; // libros a cada lado · ms de espera · px de rueda por libro · ms de frenada
+const REACH = 15, STEP = 40, GLIDE = 120; // libros a cada lado · px de rueda por libro · ms de frenada
 const NARROW = matchMedia("(max-width: 700px)"), CALM = matchMedia("(prefers-reduced-motion: reduce)");
 const DRAWN = { unit: 40, height: 400 };
 
@@ -163,11 +163,12 @@ export function mount(root, list, { start = 0, enter = true, onMove = () => {}, 
   }
 
   pos = goal = clamp(start);
-  const [from, to] = windowOf(books.length, pos, 8), urls = books.slice(from, to + 1).flatMap((b) => [look(b.s, b.n).image, ...behind(b)]).filter(Boolean);
-  const fonts = [...new Set(books.slice(from, to + 1).map((b) => FONTS[look(b.s, b.n).font]))].map((f) => document.fonts.load(`20px "${f}"`));
+  const [from, to] = windowOf(books.length, pos, NARROW.matches ? 8 : REACH), near = books.slice(from, to + 1);
+  const urls = [...near.map((b) => look(b.s, b.n).image), ...behind(books[pos])].filter(Boolean);
+  const fonts = [...new Set(near.map((b) => FONTS[look(b.s, b.n).font]))].map((f) => document.fonts.load(`20px "${f}"`));
   onMove(books[pos], pos);
   told = books[pos].key;
-  Promise.race([Promise.allSettled([...urls.map(load), ...fonts]), new Promise((ok) => setTimeout(ok, WAIT))]).then(() => {
+  const shown = settled([...urls.map(load), ...fonts, document.fonts.ready]).then(() => {
     if (gone) return;
     ready = true;
     measure();
@@ -175,10 +176,11 @@ export function mount(root, list, { start = 0, enter = true, onMove = () => {}, 
     if (enter && !CALM.matches) { world.classList.add("enter"); setTimeout(() => world.classList.remove("enter"), 1100); }
     root.classList.add("on");
     watcher.observe(root);
+    near.flatMap(behind).forEach(load); // las que asomarán al moverse
   });
 
   return {
-    root, go, update,
+    root, go, update, shown,
     get index() { return Math.round(goal); },
     get book() { return books[Math.round(goal)]; },
     get length() { return books.length; },
