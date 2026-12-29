@@ -385,7 +385,7 @@ def create_app(folder: Path, keep: int = KEEP, hosts=(), covers=None, books=None
                 fail("El tipo indicado no coincide con la foto", 415)
             if image.format != "MPO" and getattr(image, "is_animated", False):
                 fail("Elige una foto fija")
-            most = MAX_PROGRESSIVE if image.info.get("progressive") else MAX_PIXELS
+            most = MAX_WHOLE if image.mode == "CMYK" else MAX_PROGRESSIVE if image.info.get("progressive") else MAX_PIXELS
             fits = image.width * image.height <= most  # se mira antes de descomprimir
             image.draft("RGB", (max(cv.SIZE), max(cv.SIZE)))  # un JPEG grande se abre ya reducido; los demás formatos no saben
             fits = fits and image.width * image.height <= MAX_WHOLE  # lo que se va a descomprimir de verdad

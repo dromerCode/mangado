@@ -135,6 +135,17 @@ def test_progressive_jpeg_has_its_own_limit(tmp_path, monkeypatch):
             assert send(api, {"foto": ("a.jpg", raw.getvalue(), "image/jpeg")}).status_code == code
 
 
+def test_print_jpeg_has_the_low_limit(tmp_path, monkeypatch):
+    """Uno en CMYK, de imprenta, ocupa un tercio más y ningún móvil los hace."""
+    monkeypatch.setattr(main, "MAX_WHOLE", 1_000_000)
+    with client(tmp_path) as api:
+        note(api, "Akira")
+        for mode, code in (("RGB", 201), ("CMYK", 413)):
+            raw = io.BytesIO()
+            Image.new(mode, (2400, 1600)).save(raw, "JPEG")
+            assert send(api, {"foto": ("a.jpg", raw.getvalue(), "image/jpeg")}).status_code == code
+
+
 def test_photos_one_at_a_time(tmp_path, monkeypatch):
     """Varias grandes a la vez sumarían más memoria de la que tiene el contenedor."""
     busy, most, prepare = [], [], main.cv.prepare
