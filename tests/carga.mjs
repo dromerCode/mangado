@@ -56,6 +56,28 @@ for (const [name, options, route] of [["móvil", PHONE, ""], ["escritorio", DESK
   console.log("·", name);
 }
 
+// Mientras entran, los libros ya son libros: si algo les quita el 3D, el lomo se queda en nada y al acabar saltan de golpe.
+for (const [name, options, route] of [["escritorio", DESK, ""], ["una serie", DESK, "serie/2"], ["una serie en el móvil", PHONE, "serie/2"]]) {
+  const { context, page, release } = await open(options, route);
+  await page.evaluate(() => {
+    window.sides = [];
+    const look = () => {
+      const book = [...document.querySelectorAll(".stage.on .book:not(.falta)")].find((b) => Math.abs(parseFloat(b.style.getPropertyValue("--turn"))) > 30);
+      if (book) window.sides.push(Math.round(book.querySelector(".side").getBoundingClientRect().width));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await release();
+  await books(page).waitFor();
+  await page.waitForTimeout(1600);
+  const sides = await page.evaluate(() => window.sides), end = sides.at(-1);
+  assert.ok(sides.length > 20 && end > 10, `${name}: hay un lomo que mirar (${end} px)`);
+  assert.ok(Math.min(...sides) > end * .8, `${name}: el lomo se ve entero desde el principio (${Math.min(...sides)} de ${end} px)`);
+  await context.close();
+  console.log(`· ${name}: los libros entran con su forma`);
+}
+
 for (const [name, options] of [["móvil", PHONE], ["escritorio", DESK]]) {
   const { context, page, release } = await open(options);
   await release("abort");

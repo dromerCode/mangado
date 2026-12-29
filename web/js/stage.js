@@ -173,7 +173,7 @@ export function mount(root, list, { start = 0, enter = true, onMove = () => {}, 
     ready = true;
     measure();
     paint();
-    if (enter && !CALM.matches) { world.classList.add("enter"); setTimeout(() => world.classList.remove("enter"), 1100); }
+    if (enter && !CALM.matches) { root.classList.add("enter"); setTimeout(() => root.classList.remove("enter"), 1100); }
     root.classList.add("on");
     watcher.observe(root);
     near.flatMap(behind).forEach(load); // las que asomarán al moverse

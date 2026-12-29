@@ -3,8 +3,10 @@
 .stage.held { cursor: grabbing }
 .stage .world { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; visibility: hidden }
 .stage.on .world { visibility: visible }
-.world.enter .turn, .world.enter .shade { animation: arrive .6s var(--ease) backwards; animation-delay: calc(var(--k) * 28ms) }
-@keyframes arrive { from { translate: 0 70px; opacity: 0 } }
+/* El fundido va en el escenario: en un libro, la opacidad le quita el 3D y se ve plano hasta que acaba. */
+.stage.enter { animation: appear .35s backwards }
+.stage.enter .turn { animation: arrive .6s var(--ease) backwards; animation-delay: calc(var(--k) * 28ms) }
+@keyframes arrive { from { translate: 0 70px } }
 .book { position: absolute; width: var(--w); height: var(--h); margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2); pointer-events: none; transform-style: preserve-3d; will-change: transform; outline: 0 }
 .book.home { cursor: pointer }
 .book span { position: absolute; display: block; pointer-events: auto }
